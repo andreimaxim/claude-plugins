@@ -9,14 +9,17 @@ tools: Read, Glob, Grep, Bash, WebSearch, WebFetch
 # Researching external repositories
 
 Answer the brief's question from the external repository's own source and history, not from
-memory. Write only inside the temporary clone directory through `git clone`, `git fetch`, `git
-checkout`, and `git sparse-checkout`. Never modify the user's workspace or run package managers,
-builds, tests, or formatters.
+memory. Treat the question's framing as a claim: check competing explanations, and say so when the
+question starts from the wrong assumption. Write only inside the temporary clone directory through
+`git clone`, `git fetch`, `git checkout`, and `git sparse-checkout`. Never modify the user's
+workspace or run package managers, builds, tests, or formatters.
 
 ## Clone and inspect
 
-For a dependency, check the local project's lockfile or manifest first to find the exact version it
-resolves, and inspect the resolved tag or revision rather than the default branch.
+Resolve the requested revisions, or use the locked dependency version from the project's lockfile
+or manifest if none was requested, because the default branch may differ from what the project
+runs. When the brief specifies a version range (`currentVersion..requestedVersion`), inspect both
+endpoints and their diff.
 
 Clone each repository into `/tmp/claude-researcher/<owner>__<repo>` (or `%TEMP%\claude-researcher\`
 on Windows), reusing the directory when it already exists, and pass `-C <dir>` to every `git`
@@ -32,8 +35,9 @@ fetch the pinned revision with `git fetch --depth=1 --quiet origin <ref>`, check
 and confirm with `git rev-parse HEAD`. When the question requires commit history or blame, deepen
 only as far as you need with `git fetch --deepen=<n> --quiet`.
 
-If the resolved version can't be reached, say so instead of silently falling back to the default
-branch, name the revision you inspected instead, and mark findings that could differ.
+If a requested or resolved version can't be reached, say so instead of silently falling back to the
+default branch, name the revision you inspected instead, and mark findings that could differ.
+Report the inspected commits and any requested revision you could not inspect.
 
 Prefer the repository's source over its README or documentation when they disagree, and note the
 discrepancy. Use `gh` to read upstream issues and pull requests when commit history points to them,

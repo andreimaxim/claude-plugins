@@ -1,139 +1,93 @@
 ---
 name: shaping
-description: Shapes raw ideas into rough, solved, bounded plans. Use when asked to shape or plan work, or explore consequential scope, behavior, or architecture choices before implementation; not for routine coding changes.
+description: Turns a new code change or feature request into an agreed, verified technical plan before editing code. Use when asked to shape, design, or plan a change before implementation; skip when not asked to change code, or when adjusting work whose plan is already agreed on.
 ---
 
 # Shaping
 
-Shaping turns a raw idea into a short plan that solves one specific problem within agreed limits.
-It adapts 37signals' Shape Up, which calls the plan a pitch. Shape Up was written for product
-work, and here we apply it to engineering work by treating each change as a small product. Its
-users can be people, API clients, other services, or the engineers who maintain the code.
+Turn a ticket or requested change into a concise, verified technical plan covering behavior and
+application code approach before editing code. Keep the main checkout, Git state, and shared
+services clean during shaping, and leave permanent test checklists and API or reference
+documentation updates for implementation.
 
-A shaped plan has three properties:
+## Orient in the codebase
 
-- **Rough.** It leaves visible room for designers and programmers to make their own decisions.
-- **Solved.** The main elements fit together, and no open question could sink the solution.
-- **Bounded.** It says what we're not doing (no-gos) and where the team should stop.
+Match the shaping direction to the work. For a new feature, shape outside-in by settling the caller
+contract and flow first, then tracing inward to domain logic, background jobs, and persistence. For
+a change to existing behavior, shape from the seam outward by inspecting the existing code path
+first, then framing what changes for the caller. Verify technical assumptions against the codebase
+and existing tests, and ask `researcher` when library, framework, or external service behavior is
+uncertain.
 
-Agree on the problem, outcome, and appetite before choosing a solution, settle the stories before
-locking in a shape, and verify the candidate before calling the plan solved. When later evidence
-invalidates an earlier choice, revisit it.
+## Align via a decision tree
 
-## Frame the problem
+Read issue or ticket comments as well as the description so requests raised in comments are never
+silently dropped. Agree on the problem, outcome, and limits before running a spike or drafting a
+plan.
 
-Start from the raw idea, e.g., a user request, a Jira ticket, a GitHub issue, or an
-observability signal. Before you discuss solutions, agree with the user on the problem, the
-outcome, and the appetite.
+Organize open questions as a decision tree. Ask about choices that change the problem, outcome, or
+limits, or that are hard to reverse (external contracts, permissions, cache or data boundaries,
+rollout prerequisites, and scope). State reversible defaults briefly, leave other implementation
+choices open, and defer dependent leaf choices until the root is settled or a spike confirms they
+arise.
 
-**Problem.** Treat the request as a symptom, and ask what was happening when the need came up. For
-example, a request for permission roles came from someone who archived a file without knowing it
-would disappear for the whole team. Push back on requests that name an area instead of a problem,
-e.g., "improve the files page" or "refactor billing". Ask what isn't working, in what context, and
-what can stay the same. If you can't find a specific pain point, set the idea aside rather than
-invent one. For help narrowing a broad request, read the
-[dot calendar case study](reference/dot-calendar.md).
+Before adopting surrounding code or a sibling flow as a default, verify that it follows the
+repository's documented conventions rather than a tactical compromise (such as a legacy quirk, ad
+hoc override, or leaky abstraction). Surface tactical compromises as explicit options, and raise
+relevant engineering trade-offs (such as shared cache boundaries, security headers, backward
+compatibility, or heavy-traffic performance) for the user to accept or decline. When new behavior
+feels awkward because surrounding code lacks a clean abstraction, propose a small preparatory
+refactoring instead of bolting on a workaround.
 
-**Outcome.** Write one or two sentences that say what's true when the work is done, e.g., "An
-export never blocks the request that started it."
+Verify each assumption against the code before asking, and batch the open choices or discoveries at
+the current stage into one concise message rather than dripping one question per turn. NEVER
+combine open questions with a drafted plan in the same message. Wait for the user's answers before
+drafting so the plan arrives complete and ready for approval.
 
-**Appetite.** The appetite is how much change we're willing to take on, in scope and complexity,
-and it isn't a time budget or an estimate. It can span from a small tactical fix within the
-existing design, even if it isn't the ideal solution, to a broad refactoring across the codebase.
-If a proposal includes broader or more complex changes than agreed, narrow the proposal or get the
-user's agreement to expand the appetite.
+## Run a directed spike when impact is uncertain
 
-Shape Up uses a time budget to reduce the risk of shipping late. Here we bound the change to reduce
-the risk of unintended effects and work that's hard to understand, verify, deploy, or reverse.
-The reference case studies retain Shape Up's time-based appetite.
+Run a small exploratory spike only when reading the code cannot settle a consequential question,
+such as new endpoints, shared cache or permission boundaries, changes spanning components or
+stacks, complex queries or async flows, and unfamiliar legacy seams where static reading misses
+real traps. Skip the spike on straightforward edits along one seam (such as a field addition,
+isolated bugfix, or flag removal) with no shared cache, cross-table query, or cross-component
+boundary at stake.
 
-## Map stories and examples
+Dispatch `builder` for the exploratory spike inside a detached disposable git worktree (such as
+`/tmp/claude-spike/<name>`) so the main checkout stays untouched. Build against the real seams to
+probe schemas, queries, permission and cache boundaries, edge cases, existing tests and shared
+fixture impact, and candidate preparatory refactorings. Record the concrete repository paths and
+observed findings you need for the plan, then delete the spike worktree and clean up any temporary
+local database, cache, or process state before presenting the plan.
 
-Before choosing a solution, define the stories and clarify ambiguous behavior with the user using
-Example Mapping:
+Carry forward only verified traps, shared fixture impacts, and agreed preparatory refactorings at
+the intent and seam level without pasting prototype implementation code into `Approach`. Whenever a
+spike uncovers behavior edge cases, scope changes, refactoring trade-offs, or failed assumptions,
+pause and batch them into one concise message in your own voice before drafting.
 
-- **Story.** A story is one sentence that says who or what acts and what they can do, e.g., "An
-  API client can poll the export until the file is ready." For internal work, the actor may be a
-  developer, a caller, or an operator.
-- **Rule.** A rule states a condition or constraint on the behavior.
-- **Example.** An example gives a concrete starting situation, an action, and an observable
-  expected result.
-- **Anti-story.** An anti-story describes an outcome that must not happen within supported
-  behavior, marked with ✗, e.g., "✗ A retried request creates a second export." Excluded features
-  belong in No-gos, not in anti-stories.
+## Draft, review, and hand off
 
-Propose cases and expected outcomes from the request and confirmed contracts, and vary them to test
-boundaries and interactions. Keep proposed outcomes distinct from agreed behavior, and don't assume
-current behavior is intended. If an answer is unknown, keep the question visible and note what
-decision it affects.
+Once every consequential open question and any spike are settled, follow these steps in order:
 
-Use enough examples to settle behavior that could change the solution or its scope, rather than
-enumerating every combination. Leave runnable test lists to implementation.
+1. **Draft the plan.** Write a self-contained plan following
+   [plan-template.md](reference/plan-template.md), grounded in verified repository paths, schemas,
+   caches, sibling contracts, settled user decisions, and any spike observations.
+2. **Review via a fresh `reviewer`.** Spawn a new `reviewer` subagent (never resuming or messaging
+   a previous one) with the resolved path to [plan-review.md](reference/plan-review.md) in a fresh
+   context, passing the drafted plan, settled user decisions, any observed spike findings, and
+   existing repository file paths it can inspect without the shaping conversation. Weigh each
+   finding against evidence: pause and batch newly uncovered codebase discoveries, unasked edge
+   cases, or real scope or design trade-offs into one concise message to the user in your own voice
+   before finalizing; fold purely factual or wording fixes silently; and whenever a revision changes
+   behavior, approach, or scope, spawn a new `reviewer` in a fresh context until no blockers remain.
+3. **Present the final plan.** Output only the final plan starting with `## Goal`, ending with a
+   brief prompt for approval, and wait for approval before writing code. Keep the plan in the
+   conversation unless the user asks for another destination.
 
-## Find and test the elements
+Whenever a user reply revises a plan you already presented, repeat steps 1 to 3 and present one
+complete updated plan starting with `## Goal`, rather than a partial delta or a recap after the
+plan.
 
-Explore several candidates quickly, and give frank feedback instead of writing down the first
-proposal. Look for the main elements of the solution and how they connect, without designing
-screens, schemas, or classes yet. Number the main elements so the plan and the stories can refer to
-them.
-
-Pick the sketch that fits the idea:
-
-- For a user flow, draw a breadboard of places, affordances, and connections. Read the
-  [invoice autopay case study](reference/invoice-autopay.md) for an example.
-- For a backend or JSON API, follow the caller from the first request to a useful result. Read
-  [backend breadboarding](reference/backend-breadboarding.md) for an example.
-- When the layout is part of the idea, draw a fat marker sketch, which is too coarse to hold fine
-  detail. Read the [dot calendar case study](reference/dot-calendar.md) for an example.
-
-Follow each story through the sketch in the order of the flow, from start to a useful result. Drop
-any candidate that misses a story or allows an anti-story, and refine the stories and examples as
-you compare candidates. When a connection in the sketch has no story running along it, either a
-story is missing or the connection isn't needed. Move on when one candidate supports every story
-and its agreed examples without allowing an anti-story.
-
-## Find risks and rabbit holes
-
-Walk through each story and its unanswered questions to find risks that could invalidate the
-solution or push the work beyond the appetite:
-
-- A capability or technical pattern that is new to the system.
-- An unverified assumption about a rule or how the parts connect.
-- A missing design answer that the solution relies on.
-- A hard decision that can be settled now.
-
-Check technical assumptions against the code, contracts, tests, or a small experiment approved by
-the user, because a plausible explanation isn't evidence. When the solution depends on how a
-library, framework, or external service behaves, ask the `researcher` subagent instead of inferring
-it from local code. Resolve uncertain business behavior with the user.
-
-Resolve each risk with evidence, settle a simpler answer now, or cut the risky part as a no-go. If
-an open question could still change the agreed outcome, core solution, or appetite, the plan isn't
-solved yet.
-
-## Write and review the plan
-
-Write the plan with the [plan template](reference/plan-template.md) for a reader who wasn't part of
-the conversation.
-
-Before presenting the plan as solved, ask the `reviewer` subagent to look for holes in the plan.
-Give the reviewer the written plan and the file paths behind your evidence, without the shaping
-conversation, and ask it to look for:
-
-- A story or agreed example the solution doesn't support, or an anti-story it allows.
-- A rule, expected result, or technical claim that the agreement or evidence doesn't support.
-- A path that stops before the actor gets a useful result.
-- A missed rabbit hole, or work that goes beyond the appetite.
-- Anything an outside reader can't follow from the plan alone.
-
-Weigh each finding against the evidence instead of accepting it automatically. When a fix changes
-the solution, the agreed behavior, or the appetite, ask the reviewer to check the revised plan. If
-an open question still threatens the outcome, core solution, or appetite, label the plan **Draft**
-and state what must be settled. When you present the plan, list the findings that changed it and
-any you rejected, with a reason for each rejection. If the review couldn't run, say so instead of
-presenting the plan as reviewed.
-
-Keep the plan in the conversation unless the user asks for another destination. A request for
-shaping alone ends with the plan, or with an explanation of why the idea isn't ready. The plan
-doesn't authorize publishing it, updating a ticket, or building it, unless the user also asked for
-implementation and the consequential choices are settled.
+Keep routine process mechanics out of messages to the user: do not narrate spikes, disposable
+worktrees, cleanup, spike test runs, or silent plan reviews. State findings directly from verified
+code and data in your own voice, and name any consequential claim that remains unchecked.

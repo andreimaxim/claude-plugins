@@ -4,20 +4,18 @@ The plan-and-build plugin helps Claude Code turn a raw idea into working, review
 
 ## How it works
 
-You start with a raw idea, such as a feature request, a ticket, or a hard bug report. The `shaping` skill works through it with you until it becomes a plan that is ready to build. The plan covers the problem, the outcome, how much change you're willing to take on, the main parts of the solution, and the stories it has to support. Shaping is a conversation, so expect to go back and forth until the shape is right.
-
-Once you have the plan, run `implementing` with it, ideally in a new session so the work starts from the plan and not from the shaping conversation. Claude builds the plan in small pieces that each work end to end, checks them as it goes, and has the result reviewed before it reports the work as ready. When you need stronger evidence, `proving-changes` shows the change working, and `organizing-commits` prepares the branch for review.
+You start with a feature request, a ticket, or a bug report. Claude reads the code, asks about choices that affect behavior or scope, and checks uncertain assumptions before proposing a plan covering `Goal`, `Behavior`, `Approach`, and optional `Constraints & Risks`. After approval, it implements the plan in bounded scopes via `builder`, reviews each scope for design friction, and runs a fresh-context review before reporting the work as ready. It runs end-to-end checks via `proving-changes` (and benchmarks via `profiler`) when you ask or when unit and integration checks are not enough, and `organizing-commits` prepares the branch into reviewable commits when you are ready.
 
 ## Skills
 
-- `shaping` turns a raw idea into a bounded plan, following the shaping phase of Shape Up.
-- `implementing` builds an agreed plan in small verified pieces and reports how each story was verified.
-- `proving-changes` shows with before and after evidence that a change works and breaks nothing.
-- `organizing-commits` reorganizes a branch into commits that are easy to review and that each pass the checks.
+- `shaping` turns a code change or feature request into a concise, verified technical plan before editing code.
+- `implementing` builds an agreed plan in bounded scopes via `builder`, fixes design friction as it goes, and verifies the integrated result.
+- `proving-changes` shows with disposable before-and-after evidence that a change works end to end and preserves the behavior the checks cover.
+- `organizing-commits` reorganizes a branch into logical, reviewable commits that each pass the checks.
 
 ## Subagents
 
-- `builder` implements or refactors one scope of a plan at a time and verifies it with tests.
+- `builder` implements, spikes, or refactors one bounded scope at a time and verifies it with tests.
 - `reviewer` reviews a change, a plan, or a design as a skeptic and reports what should block it. It needs access to the Fable model.
 - `researcher` answers questions about dependencies and other repositories by reading their source.
 - `profiler` benchmarks a performance change or compares implementation options and profiles what limits performance next.
@@ -42,7 +40,7 @@ Use the prompts in a development checkout, and supply the plan or change each pr
 
 The plugin contains Markdown instructions and reference files. It includes no hooks, executable scripts, MCP servers, package dependencies, or background services.
 
-When you use its skills, Claude can read project files and Git history, edit code, and run the project's builds and tests through the tools available in your session. The proving skill can start local services and collect screenshots, recordings, logs, and timings, and the profiler can build and run before and after benchmarks and profilers in temporary worktrees. The commit-organizing skill rewrites local Git history after saving a backup and leaves pushing to you.
+When you use its skills, Claude can read project files and Git history, edit code, run exploratory spikes in detached temporary git worktrees under `/tmp/claude-spike/`, and run the project's builds and tests through the tools available in your session. The proving skill can start local services and collect screenshots, recordings, logs, and timings, and the profiler can build and run before and after benchmarks and profilers in temporary worktrees. The commit-organizing skill rewrites local Git history after saving a backup and leaves pushing to you.
 
 The researcher can clone the repositories relevant to your question, fetch their history, and read related issues, pull requests, and web documentation. It uses Git, optionally the GitHub CLI, and Claude's web tools. Private repository access uses your existing Git authentication. Remote requests go to the repository host, GitHub, or the sources relevant to the research. Research clones remain under `/tmp/claude-researcher/`, or `%TEMP%\claude-researcher\` on Windows, until you remove them.
 
@@ -50,20 +48,11 @@ The skills require explicit approval for publishing, deploying, or writing to pr
 
 ## Sources
 
-The `shaping` skill and its reference files are based on chapters of [37signals' Shape Up](https://basecamp.com/shapeup):
+The `shaping` and `implementing` skills draw on ideas from [37signals' Shape Up](https://basecamp.com/shapeup), Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack), and Bryan Cantrill's [Execution in the Kingdom of Agents: Reflections on Abstraction and Complexity](https://speakerdeck.com/bcantrill/execution-in-the-kingdom-of-agents-reflections-on-abstraction-and-complexity).
 
-- The plan template follows [Write the Pitch](https://basecamp.com/shapeup/1.5-chapter-06).
-- The invoice autopay case study and the backend breadboarding technique follow [Find the Elements](https://basecamp.com/shapeup/1.3-chapter-04).
-- The dot calendar case study draws on [Principles of Shaping](https://basecamp.com/shapeup/1.1-chapter-02), [Set Boundaries](https://basecamp.com/shapeup/1.2-chapter-03), and [Find the Elements](https://basecamp.com/shapeup/1.3-chapter-04).
+The `builder`, `reviewer`, `researcher`, and `profiler` subagents draw on Amp's subagent patterns and Brendan Gregg's benchmarking checklist (via `pstack`'s [benchmark-checklist](https://github.com/cursor/plugins/blob/main/pstack/skills/benchmark-checklist/SKILL.md)).
 
-The shaping skill's use of rules, concrete examples, and open questions draws on Matt Wynne's
-[Example Mapping](https://cucumber.io/blog/bdd/example-mapping-introduction).
-
-The `reviewer` and `researcher` subagents are adapted from Amp's reviewing and researching subagent skills.
-
-The `implementing` skill and `builder` subagent follow the building phase of [Shape Up](https://basecamp.com/shapeup/3.0-chapter-10) and draw on engineering principles from Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack). Their guidance on caller workarounds and required complexity draws on Bryan Cantrill's [Execution in the Kingdom of Agents: Reflections on Abstraction and Complexity](https://speakerdeck.com/bcantrill/execution-in-the-kingdom-of-agents-reflections-on-abstraction-and-complexity), presented at Monktoberfest 2026.
-
-The `proving-changes` skill is adapted from the skill of the same name in [Amp's official plugins](https://github.com/ampcode/official-plugins/blob/main/skills/proving-changes/SKILL.md), and the `profiler` subagent draws on `pstack`'s [benchmark-checklist](https://github.com/cursor/plugins/blob/main/pstack/skills/benchmark-checklist/SKILL.md), which is based on Brendan Gregg's benchmarking checklist.
+The `proving-changes` skill is adapted from the skill of the same name in [Amp's official plugins](https://github.com/ampcode/official-plugins/blob/main/skills/proving-changes/SKILL.md).
 
 ## License
 

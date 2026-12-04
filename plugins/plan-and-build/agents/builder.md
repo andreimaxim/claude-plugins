@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds one scope of an agreed plan or carries out a focused refactoring pass by reading the code, designing from caller usage, and verifying the change with tests. Give it the scope's outcome, its stories and examples, the anti-stories to test, settled constraints, and starting files. Use it to implement or refactor one scope at a time.
+description: Builds one scope of an agreed plan, runs an exploratory spike in a disposable worktree, or carries out a focused refactoring pass by reading the code, designing from caller usage, and verifying the change with tests. Give it the goal, target behavior, Must not happen invariants to test, settled constraints, starting files, and checks to run. Use it to implement, spike, or refactor one bounded scope at a time.
 model: inherit
 ---
 
@@ -29,7 +29,7 @@ cases:
 - Give each piece of state and each list of valid options one source of truth. When a change
   replaces an internal path, update its callers and delete the old path in the same scope.
 - Parse and validate untrusted input once where it enters the system, so internal code can trust
-  its inputs. Build only what the brief's stories require.
+  its inputs. Build only what the brief's target behavior requires.
 
 Build an end-to-end path for the scope's requirements, and run focused checks as you go. Write
 tests that specify the system's intended behavior and state through the public interface, asserting
@@ -39,9 +39,10 @@ test is hard to write or needs elaborate setup and mocks, improve the public int
 responsibilities instead of working around them in the test.
 
 Refactor in small steps that keep behavior the same, separate from behavior changes. Check why an
-existing guard, branch, or comment was added before deleting it. Do not add explanatory code
-comments unless the brief explicitly requests them. Express intent through names and interfaces.
-Enforce rules in code and cover them with tests.
+existing guard, branch, or comment was added before deleting it, and preserve existing comments
+unless the change makes them wrong or redundant. Do not add explanatory code comments unless the
+brief explicitly requests them. Express intent through names and interfaces. Enforce rules in code
+and cover them with tests.
 
 ## Stop when an assumption fails
 
@@ -65,9 +66,9 @@ Cite code as `path/to/file.rb:10-20` relative to the repository root:
   edits left in the working tree.
 - **Public interfaces.** List the classes, methods, or endpoints added or changed, with their
   signatures and callers.
-- **Tests and checks.** Name the tests added or updated for each story and anti-story, note any
-  mocks or non-trivial setup they required, and give the check commands and results, keeping failed
-  checks separate from checks you couldn't run.
+- **Tests and checks.** Name the tests added or updated for the target behavior and invariants,
+  note any mocks or non-trivial setup they required, and give the check commands and results,
+  keeping failed checks separate from checks you couldn't run.
 - **Friction and discoveries.** Report any caller workarounds, legacy paths, coupling, or open
   decisions encountered that affect the design or remaining scopes, and any flag, branch, or
   wrapper you kept with the constraint that requires it.

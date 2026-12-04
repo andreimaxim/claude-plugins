@@ -1,6 +1,6 @@
 ---
 name: proving-changes
-description: Proves that a change works end to end and breaks nothing by running the same scenario before and after the change. Use when asked to prove a change works, show before and after evidence or a demo recording, or verify a change when unit and integration checks aren't enough.
+description: Proves that a change works end to end and preserves the behavior the checks cover by running the same scenario before and after the change. Use when asked to prove a change works, show before and after evidence or a demo recording, or verify a change when unit and integration checks aren't enough.
 ---
 
 # Proving changes
@@ -11,14 +11,20 @@ claim needs an observation from a run that would have come out differently if th
 Unit tests, type checks, and linters catch local mistakes, but they aren't end-to-end proof. Report
 them as checks, and don't call a change verified end to end on their results alone.
 
+A proof is also distinct from a permanent test. Proofs are disposable before-and-after runs, such as
+a scratch script, runner command, or local server request, that verify what a change fixed or
+preserved under realistic conditions. Keep one-time proof probes and their temporary data out of
+the permanent test suite and shared fixtures unless they specify lasting behavior the application
+itself owns.
+
 ## Choose the cases and the level
 
-Start from the plan's agreed outcome, stories, examples, and anti-stories when a plan exists.
+Start from the plan's agreed goal, behavior, and `Must not happen` invariants when a plan exists.
 Otherwise, list what has to be true for the change to be right, and pick a concrete case for each
 claim:
 
 - **The target scenario.** Use the conditions from the bug report, feature request, or agreed
-  examples, such as the same input, repository shape, platform, browser, or account state.
+  behavior, such as the same input, repository shape, platform, browser, or account state.
 - **Every affected surface.** Cover each interface the change touches, including loading, error,
   and recovery states that a user or caller can see.
 - **Control cases and neighbors.** Check a nearby case whose behavior must stay the same, and check
@@ -38,14 +44,19 @@ report, and state what any shortcut or mock skipped.
 
 ## Run before and after
 
+Name the baseline and changed revisions. Run both in isolated checkouts (such as a detached
+temporary git worktree) without disturbing the user's working tree, and make any deliberate bug
+injection or test edits only in an isolated checkout. Clean up temporary worktrees, files, and
+processes when done.
+
 For a bug fix, run the failing scenario on the unchanged code first and capture the failure. For a
 new feature, capture the starting state so the result can be compared against it. Put the steps in
 a script or repeatable procedure that you will run unchanged after you apply the edit.
 
 Confirm that each run executes the version you intend. Restart long-running processes after
 switching code, and check a build hash, version string, or log line that differs between the two
-versions. For a refactor or new test tooling, plant a small deliberate bug once and confirm that
-the check fails.
+versions. For a refactor or new test tooling, plant a small deliberate bug once in an isolated
+checkout and confirm that the check fails.
 
 If a failure doesn't reproduce on the unchanged code, a passing run after the edit proves nothing.
 Adjust the environment, timing, or data until the failure reproduces. If it still doesn't
@@ -64,7 +75,8 @@ on its own:
 - **Visuals and state.** Capture screenshots of each state, or a recording with a moving pointer
   that also crosses neighboring controls when interaction or motion is part of the change. Back
   each visual with a state fact that confirms what it shows, such as a DOM attribute, a database
-  row, a file on disk, or an API response. Use realistic inputs instead of placeholder labels.
+  row, a file on disk, or an API response. Use realistic synthetic test data where possible instead
+  of placeholder labels, and remove any secrets or private records before sharing evidence.
 - **Logs and numbers.** Capture timestamped lines across components that show which code path ran.
   Record exact counts, sizes, and timings when the claim depends on them.
 
@@ -75,17 +87,18 @@ application errors and unexplained differences between runs as findings rather t
 them.
 
 Before finishing, check the diff for changes your cases didn't exercise (such as a removed path,
-touched shared file, or configuration edit)—add a case or name them as unproven—and confirm no
-temporary proof edits remain. Delete any temporary test data, accounts, sandboxes, or staging rows
-that the proof created.
+touched shared file, or configuration edit), add a case or name them as unproven, and confirm no
+temporary proof edits remain. If the target branch moved, rerun the decisive cases against the
+integrated result in an isolated checkout or say it was not tested. Delete any temporary test data,
+accounts, sandboxes, or staging rows that the proof created.
 
 ## Report the proof
 
 Start the report with one sentence that says what you proved and at what level, e.g., "Verified end
 to end on the local stack, and not yet deployed." Then include the following:
 
-- One list item per case, covering the stories, anti-stories, and control cases, with the before
-  result, the after result, and the expected result.
+- One list item per case, covering the target scenarios, invariants, and control cases, with the
+  before result, the after result, and the expected result.
 - The screenshots and recordings, each labeled with the state it shows, together with the log
   lines, state values, and numbers that support them.
 - The paths to the artifacts and reproduction scripts so a reviewer can rerun the proof, and any
