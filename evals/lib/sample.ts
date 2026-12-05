@@ -1,230 +1,188 @@
-import { execFileSync, execSync } from "node:child_process";
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { execSync } from "node:child_process";
 import path from "node:path";
+import { wordCount } from "./checks.ts";
+import { getSdkVersion, runSession } from "./claude.ts";
+import { mapConcurrent } from "./fs.ts";
+import { generateRunLabel } from "./label.ts";
+import type { PluginLoadMode } from "./plugins.ts";
 import {
-  hashPaths,
-  mapConcurrent,
-  PLUGINS_DIR,
-  runAgent,
-  runInWorkspace,
-  wordCount,
-  writeJsonl,
-} from "./claude.ts";
-import {
-  exists,
-  listExperimentDirs,
-  type EvalTarget,
-  type ExperimentManifest,
-  type RolloutRecord,
-} from "./targets.ts";
+  RunStore,
+  sampleKey,
+  type BaselineScope,
+  type Run,
+  type Sample,
+  type SampleMode,
+} from "./run-store.ts";
+import * as Session from "./session.ts";
+import type { EvalCase, EvalTarget } from "./targets.ts";
+import { runInWorkspace } from "./workspace.ts";
 
-const LABEL_SCHEMA: Record<string, unknown> = {
-  type: "object",
-  properties: {
-    slug: { type: "string" },
-    note: { type: "string" },
-  },
-  required: ["slug", "note"],
-  additionalProperties: false,
-};
-
-function sanitizeSlug(raw: string): string {
-  return (
-    raw
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40)
-      .replace(/-+$/, "") || "experiment"
-  );
-}
-
-async function findPreviousTargetSnapshot(
-  resultsDir: string,
-): Promise<{ label: string; snapshotPath: string } | null> {
-  const dirs = await listExperimentDirs(resultsDir);
-  for (let i = dirs.length - 1; i >= 0; i--) {
-    const expDir = path.join(resultsDir, dirs[i]);
-    const snapshotPath = path.join(expDir, "target.md");
-    if (await exists(snapshotPath)) {
-      const manifest = JSON.parse(
-        await readFile(path.join(expDir, "experiment.json"), "utf8"),
-      ) as ExperimentManifest;
-      return { label: manifest.label, snapshotPath };
-    }
-  }
-  return null;
-}
-
-function diffFiles(prevPath: string, currPath: string): string {
-  try {
-    return execFileSync("diff", ["-u", prevPath, currPath], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch (err) {
-    const stdout = (err as { stdout?: string | Buffer }).stdout;
-    return stdout ? String(stdout).trim() : "";
-  }
-}
-
-async function generateLabel(
+function resolvePluginMode(
   target: EvalTarget,
-  mode: RolloutRecord["mode"],
-  manualLabel?: string,
-  manualNote?: string,
-): Promise<{ slug: string; note: string }> {
-  if (manualLabel) return { slug: sanitizeSlug(manualLabel), note: manualNote ?? "" };
-  if (mode === "baseline") {
-    return { slug: "baseline-no-skill", note: manualNote ?? "Baseline run with no plugins loaded." };
-  }
+  mode: SampleMode,
+  baselineScope: BaselineScope,
+): PluginLoadMode {
+  if (mode !== "baseline") return "all";
+  if (baselineScope === "no-plugins") return "none";
+  return { exclude: { plugin: target.plugin, kind: target.kind, name: target.name } };
+}
 
-  const prev = await findPreviousTargetSnapshot(target.resultsDir);
-  const currentText = await readFile(target.sourcePath, "utf8");
-  let promptContext: string;
-
-  if (prev) {
-    const prevText = await readFile(prev.snapshotPath, "utf8");
-    if (prevText === currentText) {
-      return {
-        slug: sanitizeSlug(`${prev.label}-rerun`),
-        note: manualNote ?? `Re-run of ${prev.label} with unchanged ${path.basename(target.sourcePath)}.`,
-      };
-    }
-    const patch = diffFiles(prev.snapshotPath, target.sourcePath);
-    promptContext = `Diff since previous experiment (${prev.label}):\n\n\`\`\`diff\n${patch.slice(0, 3500)}\n\`\`\``;
-  } else {
-    promptContext = `Initial experiment on ${target.key}:\n\n\`\`\`markdown\n${currentText.slice(0, 3500)}\n\`\`\``;
-  }
-
-  try {
-    const res = await runAgent({
-      prompt: `Generate a 2-4 word kebab-case slug and a 1-sentence note for an eval experiment on \`${target.key}\` (mode: ${mode}).\n\n${promptContext}`,
-      cwd: tmpdir(),
-      model: "haiku",
-      tools: [],
-      maxBudgetUsd: 0.02,
-      timeoutMs: 30_000,
-      jsonSchema: LABEL_SCHEMA,
-    });
-    if (!res.isError && res.structuredOutput && typeof res.structuredOutput === "object") {
-      const parsed = res.structuredOutput as { slug?: string; note?: string };
-      return {
-        slug: sanitizeSlug(parsed.slug ?? mode),
-        note: manualNote ?? (parsed.note?.trim() || ""),
-      };
-    }
-  } catch {
-    // Fallback below
-  }
-  return { slug: sanitizeSlug(mode), note: manualNote ?? "" };
+function defaultAllowedTools(tc: EvalCase): string[] {
+  if (tc.allowedTools) return tc.allowedTools;
+  return tc.allowEdits ? ["Read", "Glob", "Grep", "Edit", "Write"] : ["Read", "Glob", "Grep"];
 }
 
 export interface SampleOptions {
-  mode: RolloutRecord["mode"];
+  mode: SampleMode;
+  baselineScope?: BaselineScope;
   trials: number;
   caseFilter?: string;
   label?: string;
   note?: string;
+  resume?: string;
   concurrency: number;
 }
 
 export async function runSample(target: EvalTarget, opts: SampleOptions): Promise<string> {
-  const cases = opts.caseFilter
-    ? target.cases.filter(
-        (c) =>
-          c.id.toLowerCase().includes(opts.caseFilter!.toLowerCase()) ||
-          c.category.toLowerCase().includes(opts.caseFilter!.toLowerCase()),
-      )
-    : target.cases;
-  if (cases.length === 0) throw new Error(`No cases matched "${opts.caseFilter}" in ${target.key}`);
+  const store = new RunStore(target.resultsDir);
+  let run: Run;
+  let cases: EvalCase[];
+  let fixturesDir: string;
+  let existingSamples: Sample[] = [];
 
-  const { slug, note } = await generateLabel(target, opts.mode, opts.label, opts.note);
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + "Z";
-  const expId = `${stamp}-${slug}`;
-  const expDir = path.join(target.resultsDir, expId);
-  await mkdir(expDir, { recursive: true });
+  if (opts.resume) {
+    run = await store.find(opts.resume);
+    existingSamples = await store.loadSamples(run.id);
+    const inputs = await store.resolveInputs(run.id, target);
+    const idSet = new Set(run.caseIds);
+    cases = inputs.cases.filter((c) => idSet.has(c.id));
+    fixturesDir = inputs.fixturesDir;
+  } else {
+    cases = opts.caseFilter
+      ? target.cases.filter(
+          (c) =>
+            c.id.toLowerCase().includes(opts.caseFilter!.toLowerCase()) ||
+            c.category.toLowerCase().includes(opts.caseFilter!.toLowerCase()),
+        )
+      : target.cases;
+    if (cases.length === 0) throw new Error(`No cases matched "${opts.caseFilter}" in ${target.key}`);
 
-  const workItems = cases.flatMap((tc) =>
-    Array.from({ length: opts.trials }, (_, idx) => ({ tc, trial: idx + 1 })),
-  );
-
-  console.log(
-    `\nSampling ${target.plugin}:${target.name} (${cases.length} cases × ${opts.trials} trial(s), mode=${opts.mode}, label=${slug})...`,
-  );
-  if (note) console.log(`  note: ${note}`);
-
-  const rollouts = await mapConcurrent(workItems, opts.concurrency, async ({ tc, trial }) => {
-    const prompt =
-      opts.mode === "force-skill" && tc.expectActivated && target.kind === "skills"
-        ? `/${target.plugin}:${target.name} ${tc.prompt}`
-        : tc.prompt;
-    const fixtureDir = tc.fixture ? path.join(target.fixturesDir, tc.fixture) : undefined;
-
-    let verifyError: string | null = null;
-    const { value: run, changedFiles, workspaceDiff } = await runInWorkspace(fixtureDir, async (cwd) => {
-      const res = await runAgent({
-        cwd,
-        prompt,
-        plugins: opts.mode !== "baseline",
-        permissionMode: tc.allowEdits ? "acceptEdits" : "dontAsk",
-        allowedTools: tc.allowedTools,
-      });
-      if (tc.verifyCommand) {
-        try {
-          execSync(tc.verifyCommand, { cwd, stdio: "pipe" });
-        } catch (err) {
-          verifyError = err instanceof Error ? err.message : String(err);
-        }
-      }
-      return res;
-    });
-
-    const trialTag = opts.trials > 1 ? ` [t${trial}]` : "";
-    console.log(
-      `  [sample] ${tc.id}${trialTag} (${(run.durationMs / 1000).toFixed(1)}s, ${wordCount(run.output)}w, $${run.costUsd.toFixed(3)}, skills=${run.invokedSkills.join(",") || "none"})`,
+    const baselineScope = opts.baselineScope ?? "leave-one-out";
+    const { slug, note } = await generateRunLabel(
+      target,
+      store,
+      opts.mode,
+      baselineScope,
+      opts.label,
+      opts.note,
     );
 
-    return {
-      id: tc.id,
-      trial,
-      category: tc.category,
+    run = await store.create(target, {
+      label: slug,
+      note,
       mode: opts.mode,
-      prompt,
-      model: run.model,
-      invokedSkills: run.invokedSkills,
-      toolCalls: run.toolCalls,
-      changedFiles,
-      workspaceDiff,
-      verifyError,
-      isError: run.isError,
-      errors: run.errors,
-      costUsd: run.costUsd,
-      durationMs: run.durationMs,
-      output: run.output,
-    } satisfies RolloutRecord;
+      baselineScope: opts.mode === "baseline" ? baselineScope : undefined,
+      trials: opts.trials,
+      caseIds: cases.map((c) => c.id),
+      sdkVersion: await getSdkVersion(),
+      model: process.env.EVAL_MODEL || "default",
+    });
+    const inputs = await store.resolveInputs(run.id, target);
+    fixturesDir = inputs.fixturesDir;
+  }
+
+  const baselineScope = run.baselineScope ?? "leave-one-out";
+  const pluginMode = resolvePluginMode(target, run.mode, baselineScope);
+  const completedKeys = new Set(existingSamples.map((s) => sampleKey(s.caseId, s.trial)));
+  const allWorkItems = cases.flatMap((tc) =>
+    Array.from({ length: run.trials }, (_, idx) => ({ tc, trial: idx + 1 })),
+  );
+  const pendingItems = allWorkItems.filter((w) => !completedKeys.has(sampleKey(w.tc.id, w.trial)));
+
+  console.log(
+    `\nSampling ${target.plugin}:${target.name} (${pendingItems.length}/${allWorkItems.length} samples, mode=${run.mode}${run.mode === "baseline" ? `/${baselineScope}` : ""}, label=${run.label})...`,
+  );
+  if (run.note) console.log(`  note: ${run.note}`);
+
+  const newSamples = await mapConcurrent(pendingItems, opts.concurrency, async ({ tc, trial }) => {
+    const prompt =
+      run.mode === "force-skill" && tc.expectActivated && target.kind === "skills"
+        ? `/${target.plugin}:${target.name} ${tc.prompt}`
+        : tc.prompt;
+    const fixtureDir = tc.fixture ? path.join(fixturesDir, tc.fixture) : undefined;
+
+    let verifyError: string | null = null;
+    let sample: Sample;
+
+    try {
+      const { value: session, workspace } = await runInWorkspace(fixtureDir, async (cwd) => {
+        const sess = await runSession({
+          cwd,
+          prompt,
+          plugins: pluginMode,
+          systemPrompt: { type: "preset", preset: "claude_code" },
+          tools: { type: "preset", preset: "claude_code" },
+          permissionMode: tc.allowEdits ? "acceptEdits" : "dontAsk",
+          allowedTools: defaultAllowedTools(tc),
+          ...(pluginMode !== "none" ? { skills: "all" as const } : {}),
+        });
+        if (tc.verifyCommand) {
+          try {
+            execSync(tc.verifyCommand, { cwd, stdio: "pipe" });
+          } catch (err) {
+            verifyError = err instanceof Error ? err.message : String(err);
+          }
+        }
+        return sess;
+      });
+      sample = { caseId: tc.id, trial, category: tc.category, mode: run.mode, session, workspace, verifyError };
+    } catch (err) {
+      sample = {
+        caseId: tc.id,
+        trial,
+        category: tc.category,
+        mode: run.mode,
+        session: {
+          turns: [{ prompt, messages: [], error: err instanceof Error ? err.message : String(err) }],
+        },
+        workspace: { changedFiles: [], diff: "" },
+        verifyError: null,
+      };
+    }
+
+    await store.appendSample(run.id, sample);
+
+    const trialTag = run.trials > 1 ? ` [t${trial}]` : "";
+    const errTag = Session.isSessionError(sample.session) ? " [ERR]" : "";
+    const denials = Session.permissionDenials(sample.session);
+    const denyTag = denials.length ? ` [denied:${denials.length}]` : "";
+    const skills = Session.invokedSkills(sample.session);
+    console.log(
+      `  [sample] ${tc.id}${trialTag}${errTag}${denyTag} (${(Session.totalDurationMs(sample.session) / 1000).toFixed(1)}s, ${wordCount(Session.finalText(sample.session))}w, $${Session.totalCostUsd(sample.session).toFixed(3)}, skills=${skills.join(",") || "none"})`,
+    );
+    return sample;
   });
 
-  const manifest: ExperimentManifest = {
-    id: expId,
-    label: slug,
-    note,
-    target: target.key,
-    mode: opts.mode,
-    trials: opts.trials,
-    pluginsHash: await hashPaths([PLUGINS_DIR]),
-    datasetHash: await hashPaths(
-      (await exists(target.fixturesDir)) ? [target.casesPath, target.fixturesDir] : [target.casesPath],
-    ),
-    model: rollouts[0]?.model || process.env.EVAL_MODEL || "default",
-  };
+  const caseOrder = new Map(cases.map((c, idx) => [c.id, idx]));
+  const combined = [...existingSamples, ...newSamples].sort((a, b) => {
+    const ca = caseOrder.get(a.caseId) ?? Number.MAX_SAFE_INTEGER;
+    const cb = caseOrder.get(b.caseId) ?? Number.MAX_SAFE_INTEGER;
+    return ca !== cb ? ca - cb : a.trial - b.trial;
+  });
+  await store.writeSamples(run.id, combined);
 
-  if (opts.mode !== "baseline") {
-    await cp(target.sourcePath, path.join(expDir, "target.md"));
+  const sampleWithInit = combined.find((s) => Boolean(s.session.init)) ?? combined[0];
+  if (sampleWithInit) {
+    const model = Session.resolvedModel(sampleWithInit.session);
+    const cli = Session.claudeCodeVersion(sampleWithInit.session);
+    const plugins = Session.loadedPlugins(sampleWithInit.session);
+    if (model) run.model = model;
+    if (cli) run.claudeCodeVersion = cli;
+    if (plugins.length > 0 || run.baselineScope === "no-plugins") run.loadedPlugins = plugins;
   }
-  await writeFile(path.join(expDir, "experiment.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
-  await writeJsonl(path.join(expDir, "rollouts.jsonl"), rollouts);
-  console.log(`Saved rollouts → ${expDir}`);
-  return expDir;
+  run.status = "complete";
+  await store.saveMeta(run);
+
+  console.log(`Saved samples → ${store.runDir(run.id)}`);
+  return run.id;
 }

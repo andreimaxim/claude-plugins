@@ -1,17 +1,18 @@
 import { parseArgs } from "node:util";
 import { runCompare } from "./lib/compare.ts";
-import { gradeExperiment, runGrade } from "./lib/grade.ts";
+import { gradeRun, runGrade } from "./lib/grade.ts";
+import type { SampleMode } from "./lib/run-store.ts";
 import { runSample } from "./lib/sample.ts";
-import { discoverTargets, resolveAndLoadTargets, type RolloutRecord } from "./lib/targets.ts";
+import { discoverTargets, resolveAndLoadTargets } from "./lib/targets.ts";
 
 type Command = "sample" | "grade" | "compare" | "eval";
 
 async function printHelp(): Promise<void> {
   const targets = await discoverTargets();
   console.log(`Usage:
-  npm run evals:sample  -- <target> [options]   Step 1: run cases and save rollouts.jsonl
-  npm run evals:grade   -- <target> [options]   Step 2: grade latest (or --experiment / --all)
-  npm run evals:compare -- <target>             Step 3: compare all experiments into comparison.md
+  npm run evals:sample  -- <target> [options]   Step 1: run cases and save samples
+  npm run evals:grade   -- <target> [options]   Step 2: grade latest (or --run / --all)
+  npm run evals:compare -- <target>             Step 3: compare all runs into comparison.md
   npm run evals         -- <target> [options]   Full loop: sample -> grade -> compare
 
 Targets (one skill/agent or one plugin):
@@ -19,13 +20,16 @@ ${targets.map((t) => `  - ${t.plugin}:${t.name}`).join("\n") || "  (none)"}
 
 Options:
   --trials <k>            Trials per case (default: 1)
-  --label <slug>          Override Haiku auto-generated experiment label
-  --note <text>           Override experiment note
+  --label <slug>          Override Haiku auto-generated run label
+  --note <text>           Override run note
   --case <substring>      Filter cases by id/category (sample only)
-  --baseline              Sample with no plugins loaded
+  --baseline              Leave-one-out baseline (all plugins except target)
+  --no-plugins            With --baseline: load zero plugins instead of leave-one-out
   --force-skill           Prefix positive prompts with /<plugin>:<name>
-  --experiment <name>     Experiment folder/substring to grade (grade only)
-  --all                   Re-grade every saved experiment (grade only)
+  --resume <run>          Resume an interrupted sample run
+  --run <name>            Run folder/substring to grade (grade only)
+  --all                   Re-grade every saved run (grade only)
+  --strict                Exit non-zero if any routing or quality check fails
   --concurrency <n>       Max parallel calls (default: 3)
   -h, --help              Show help`);
 }
@@ -40,9 +44,12 @@ const { values, positionals } = parseArgs({
     note: { type: "string" },
     case: { type: "string" },
     baseline: { type: "boolean", default: false },
+    "no-plugins": { type: "boolean", default: false },
     "force-skill": { type: "boolean", default: false },
-    experiment: { type: "string" },
+    resume: { type: "string" },
+    run: { type: "string" },
     all: { type: "boolean", default: false },
+    strict: { type: "boolean", default: false },
     concurrency: { type: "string", default: "3" },
     help: { type: "boolean", short: "h", default: false },
   },
@@ -65,48 +72,54 @@ if (!targetArg) {
 
 const concurrency = Math.max(1, Number(values.concurrency) || 3);
 const trials = Math.max(1, Number(values.trials) || 1);
-const mode: RolloutRecord["mode"] = values.baseline
-  ? "baseline"
-  : values["force-skill"]
-    ? "force-skill"
-    : "e2e";
+const mode: SampleMode =
+  values.baseline || values["no-plugins"]
+    ? "baseline"
+    : values["force-skill"]
+      ? "force-skill"
+      : "e2e";
+const baselineScope = values["no-plugins"] ? "no-plugins" : "leave-one-out";
 
 const targets = await resolveAndLoadTargets(targetArg);
-let anyFailed = false;
+let shouldFail = false;
 
 for (const target of targets) {
   if (command === "sample") {
     await runSample(target, {
       mode,
+      baselineScope,
       trials,
       caseFilter: values.case,
       label: values.label,
       note: values.note,
+      resume: values.resume,
       concurrency,
     });
     console.log(`Next: npm run evals:grade -- ${target.plugin}:${target.name}`);
   } else if (command === "grade") {
-    const ok = await runGrade(target, {
+    const { ok, infraErrors } = await runGrade(target, {
       all: values.all,
-      experiment: values.experiment,
+      run: values.run,
       concurrency,
     });
-    if (!ok) anyFailed = true;
+    if (infraErrors > 0 || (values.strict && !ok)) shouldFail = true;
   } else if (command === "compare") {
     await runCompare(target);
   } else {
-    const expDir = await runSample(target, {
+    const runId = await runSample(target, {
       mode,
+      baselineScope,
       trials,
       caseFilter: values.case,
       label: values.label,
       note: values.note,
+      resume: values.resume,
       concurrency,
     });
-    const { routingOk, qualityOk } = await gradeExperiment(target, expDir, concurrency);
-    if (!routingOk || !qualityOk) anyFailed = true;
+    const { routingOk, qualityOk, infraErrors } = await gradeRun(target, runId, concurrency);
+    if (infraErrors > 0 || (values.strict && (!routingOk || !qualityOk))) shouldFail = true;
     await runCompare(target);
   }
 }
 
-process.exit(anyFailed ? 1 : 0);
+process.exit(shouldFail ? 1 : 0);

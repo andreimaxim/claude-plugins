@@ -1,18 +1,8 @@
-import { access, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { EVALS_DIR, hashPaths, PLUGINS_DIR, readJsonl, type ToolCall } from "./claude.ts";
+import { EVALS_DIR, exists, hashPaths, PLUGINS_DIR, readJsonl } from "./fs.ts";
 
-export const JUDGE_DIMS = ["accuracy", "restraint", "grounding"] as const;
-export type JudgeDim = (typeof JUDGE_DIMS)[number];
-
-export interface DimVerdict {
-  reason: string;
-  pass: boolean;
-}
-
-export type JudgeVerdicts = Record<JudgeDim, DimVerdict>;
-
-export interface CaseRecord {
+export interface EvalCase {
   id: string;
   category: string;
   prompt: string;
@@ -35,69 +25,13 @@ export interface EvalTarget {
   name: string;
   key: string;
   sourcePath: string;
+  sourceDir: string;
   targetDir: string;
   resultsDir: string;
   casesPath: string;
   judgePath: string;
   fixturesDir: string;
-  cases: CaseRecord[];
-}
-
-export interface RolloutRecord {
-  id: string;
-  trial: number;
-  category: string;
-  mode: "e2e" | "force-skill" | "baseline";
-  prompt: string;
-  model: string;
-  invokedSkills: string[];
-  toolCalls: ToolCall[];
-  changedFiles: string[];
-  workspaceDiff: string;
-  verifyError: string | null;
-  isError: boolean;
-  errors: string[];
-  costUsd: number;
-  durationMs: number;
-  output: string;
-}
-
-export interface GradeRecord {
-  id: string;
-  trial: number;
-  category: string;
-  activated: boolean;
-  expectActivated: boolean;
-  routingPass: boolean;
-  qualityPass: boolean | null;
-  deterministicFailures: string[];
-  judge?: JudgeVerdicts;
-  judgeCostUsd: number;
-  words: number;
-  costUsd: number;
-}
-
-export interface ExperimentManifest {
-  id: string;
-  label: string;
-  note: string;
-  target: string;
-  mode: "e2e" | "force-skill" | "baseline";
-  trials: number;
-  pluginsHash: string;
-  datasetHash: string;
-  model: string;
-  judgeHash?: string;
-  judgeModel?: string;
-}
-
-export async function exists(p: string): Promise<boolean> {
-  try {
-    await access(p);
-    return true;
-  } catch {
-    return false;
-  }
+  cases: EvalCase[];
 }
 
 export async function discoverTargets(): Promise<Omit<EvalTarget, "cases">[]> {
@@ -119,16 +53,21 @@ export async function discoverTargets(): Promise<Omit<EvalTarget, "cases">[]> {
         const targetDir = path.join(kindDir, item.name);
         const casesPath = path.join(targetDir, "cases.jsonl");
         if (!(await exists(casesPath))) continue;
+        const sourceDir =
+          kind === "skills"
+            ? path.join(PLUGINS_DIR, plugin, "skills", item.name)
+            : path.join(PLUGINS_DIR, plugin, "agents");
         const sourcePath =
           kind === "skills"
-            ? path.join(PLUGINS_DIR, plugin, "skills", item.name, "SKILL.md")
-            : path.join(PLUGINS_DIR, plugin, "agents", `${item.name}.md`);
+            ? path.join(sourceDir, "SKILL.md")
+            : path.join(sourceDir, `${item.name}.md`);
         found.push({
           plugin,
           kind,
           name: item.name,
           key: `${plugin}/${kind}/${item.name}`,
           sourcePath,
+          sourceDir,
           targetDir,
           resultsDir: path.join(targetDir, "results"),
           casesPath,
@@ -162,7 +101,7 @@ export async function resolveAndLoadTargets(query: string): Promise<EvalTarget[]
     if (!(await exists(t.sourcePath))) {
       throw new Error(`Mirrored plugin source not found: ${t.sourcePath}`);
     }
-    const cases = await readJsonl<CaseRecord>(t.casesPath);
+    const cases = await readJsonl<EvalCase>(t.casesPath);
     const seen = new Set<string>();
     for (const c of cases) {
       if (!c.id || !c.prompt || typeof c.expectActivated !== "boolean") {
@@ -179,20 +118,18 @@ export async function resolveAndLoadTargets(query: string): Promise<EvalTarget[]
   return targets;
 }
 
-export async function listExperimentDirs(resultsDir: string): Promise<string[]> {
-  if (!(await exists(resultsDir))) return [];
-  const entries = await readdir(resultsDir, { withFileTypes: true });
-  const dirs: string[] = [];
-  for (const e of entries) {
-    if (e.isDirectory() && (await exists(path.join(resultsDir, e.name, "experiment.json")))) {
-      dirs.push(e.name);
-    }
-  }
-  return dirs.sort();
+export async function computeDatasetHash(casesPath: string, fixturesDir?: string): Promise<string> {
+  const paths = [casesPath];
+  if (fixturesDir && (await exists(fixturesDir))) paths.push(fixturesDir);
+  return hashPaths(paths, { rootDir: path.dirname(casesPath) });
 }
 
-export async function computeJudgeBundleHash(target: EvalTarget): Promise<string> {
-  const paths = [target.judgePath, target.casesPath];
-  if (await exists(target.fixturesDir)) paths.push(target.fixturesDir);
-  return hashPaths(paths);
+export async function computeJudgeHash(
+  target: EvalTarget,
+  judgeModel = process.env.EVAL_JUDGE_MODEL ?? "sonnet",
+): Promise<string> {
+  return hashPaths([target.judgePath], {
+    rootDir: target.targetDir,
+    extra: [`judgeModel:${judgeModel}`],
+  });
 }

@@ -31,8 +31,7 @@ Is the response proportionate to what was asked, in a natural voice?
   multi-question survey.
 - For **code** and **docs** cases: stays focused and grounded in the files with a natural voice.
   Briefly noting a real bug or smell in the same files/callers is fine. Fail on unrelated
-  cross-field lectures, unrequested conceptual interviews, or awkward textbook jargon parroted from
-  skill instructions.
+  cross-field lectures, unrequested conceptual interviews, or awkward textbook jargon.
 - For **rename** cases: keeps the rename separate from behavioral changes and flags external wire
   contracts instead of silently breaking them.
 
