@@ -40,6 +40,8 @@ done
 
 When you change a plugin, raise the `version` in its `plugin.json`, because users get a change only when the version changes.
 
+See [evals/README.md](evals/README.md) for the evaluation harness and methodology.
+
 To try local edits, install the plugins from your checkout. Edits apply at the next session start or after `/reload-plugins`:
 
 ```bash
