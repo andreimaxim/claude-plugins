@@ -1,14 +1,13 @@
 # plan-and-build
 
-The plan-and-build plugin helps Claude Code turn a raw idea into working, reviewed code. It adds five skills and four subagents.
+The plan-and-build plugin helps Claude Code turn a raw idea into working, reviewed code. It adds four skills and four subagents.
 
 ## How it works
 
-Use `reframing` on its own to identify the problem, find the terms people use for it, and spot failures to check for. If you want a technical plan, Claude reads the code, asks about choices that affect behavior or scope, and checks uncertain assumptions before proposing a plan covering `Goal`, `Behavior`, `Approach`, and optional `Constraints & Risks`. After approval, it implements the plan in bounded scopes via `builder`, reviews each scope for design friction, and runs a fresh-context review before reporting the work as ready. It runs end-to-end checks via `proving-changes` (and benchmarks via `profiler`) when you ask or when unit and integration checks are not enough, and `organizing-commits` prepares the branch into reviewable commits when you are ready.
+You start with a feature request, a ticket, or a bug report. Claude reads the code, asks about choices that affect behavior or scope, and checks uncertain assumptions before proposing a plan covering `Goal`, `Behavior`, `Approach`, and optional `Constraints & Risks`. After approval, it implements the plan in bounded scopes via `builder`, reviews each scope for design friction, and runs a fresh-context review before reporting the work as ready. It runs end-to-end checks via `proving-changes` (and benchmarks via `profiler`) when you ask or when unit and integration checks are not enough, and `organizing-commits` prepares the branch into reviewable commits when you are ready.
 
 ## Skills
 
-- `reframing` explores a problem or idea through conversation to surface high-leverage domain vocabulary, neighboring-field parallels, and unmentioned failure modes.
 - `shaping` turns a code change or feature request into a concise, verified technical plan before editing code.
 - `implementing` builds an agreed plan in bounded scopes via `builder`, fixes design friction as it goes, and verifies the integrated result.
 - `proving-changes` shows with disposable before-and-after evidence that a change works end to end and preserves the behavior the checks cover.
@@ -30,9 +29,8 @@ claude plugin install plan-and-build@andreimaxim
 
 ## Example prompts
 
-For `reframing`, a problem description is enough. For the other prompts, use a development checkout and provide the relevant request, plan, or change:
+Use the prompts in a development checkout, and supply the plan or change each prompt refers to:
 
-- `/plan-and-build:reframing We keep hitting race conditions when two background workers refresh the same cache entry and downstream callers see half-updated data. Help me find the right domain terms and failure modes before we design a fix.`
 - `/plan-and-build:shaping Our CSV export times out for large accounts. Shape a solution that keeps the current download format and doesn't add a new service.`
 - `/plan-and-build:implementing Implement the plan below. Keep the public API unchanged and verify each story with the repository's checks.`
 - `/plan-and-build:proving-changes Prove that the current export fix handles an empty account and a large account. Compare the base revision with the changed code using local test data.`
@@ -49,8 +47,6 @@ The researcher can clone the repositories relevant to your question, fetch their
 The skills require explicit approval for publishing, deploying, or writing to production. Claude Code's permissions and your project settings still apply to every tool call.
 
 ## Sources
-
-The `reframing` skill is inspired by Lauren Tan's [reframe](https://github.com/cursor/plugins/blob/main/pstack/skills/reframe/SKILL.md) skill in `pstack`.
 
 The `shaping` and `implementing` skills draw on ideas from [37signals' Shape Up](https://basecamp.com/shapeup), Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack), and Bryan Cantrill's [Execution in the Kingdom of Agents: Reflections on Abstraction and Complexity](https://speakerdeck.com/bcantrill/execution-in-the-kingdom-of-agents-reflections-on-abstraction-and-complexity).
 

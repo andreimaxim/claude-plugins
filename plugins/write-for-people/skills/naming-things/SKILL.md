@@ -1,79 +1,77 @@
 ---
 name: naming-things
-description: Chooses, reviews, and fixes names by working out what a thing means, what it does, and who will read the name. Use when asked what to call something, to rename or review names, or when an unclear name in the code may hide a modeling problem or a bug.
+description: Chooses, reviews, and fixes names, titles, and labels for code, docs, and domain concepts, and identifies what kind of problem the user is dealing with in established domain terms. Use when asked what to call something, what a concept or pattern is called, to rename a symbol, field, or API across code, to review names or titles, to identify or reframe what kind of problem is happening before designing a fix, or when an unclear name hides a modeling problem.
 ---
 
 # Naming things
 
-A name tells the next reader what a thing means and does. Most of the text in a codebase is uses of
-its own names, and later changes build on the names that are already there, so a vague or
-misleading name leads later work to repeat the same misunderstanding.
+A good name compresses a concept so the next person (or model) knows what it means, what it does,
+and what judgment comes with it. Codebases and design discussions reuse their own names, so a vague
+or misleading label makes later work repeat the same misunderstanding.
 
-## Understand the thing before choosing a name
+## Understand the thing first
 
-Work out what the thing is, what it does, and where its value comes from by reading its definition,
-its callers, and its contracts, tests, or stored data, rather than judging from its current name
-alone. Consider its domain meaning, lifecycle, units, errors, and who will read the name, such as a
-local variable, a public API, a database column, or a user-facing label.
+For code, docs, or data, read the definition, callers, contracts, tests, stored records, or actual
+contents rather than trusting the current name or title. Account for domain meaning, lifecycle,
+units, errors, and who reads the name (local variable, public API, column, folder, title, or UI
+label). Investigate when definitions and callers disagree instead of assuming either side is right.
 
-When the definition and the callers disagree on what something means, investigate the disagreement
-instead of assuming the existing name, the original intent, or the current code is right.
+For a problem, behavior, or rough idea, start from the actual code, files, or concrete description
+rather than a summary, and resist anchoring on the user's framing or vocabulary (watch for the XY
+problem). Check workspace evidence when competing explanations would change the diagnosis; if still
+ambiguous, do a differential diagnosis—name the candidate problem classes and what separates them
+before going deeper.
 
-## Principles for choosing a name
+## Principles
 
-### Name the concept or operation, not one caller's reason for using it
+### Reach for terms of art before inventing labels
 
-Put one caller's purpose in that caller's local variable names, not in the name of a general
-function or type. For example, if a helper named `toPixels` only performs a general numeric
-rounding operation, name the rounding operation and keep `pixels` in the caller. Before naming a
-wrapper, check whether the language or an installed library already has an idiom for the operation,
-such as a standard map union instead of `mergeTargetValuesIntoSourceTemplate`, because a wrapper
-that adds no meaning may not need to exist.
+Draw on broader world knowledge across systems, theory, design, and neighboring fields to surface
+established terms of art that already encapsulate the concept (such as `coyote time`, `information
+scent`, `progressive disclosure`, `linearizability`, or `vacuously true`) instead of echoing the
+user's phrasing or coining a local label.
 
-Keep domain words when the behavior belongs to that domain, and don't give domain-specific behavior
-a name that suggests it's general.
+Lead with the closest-fitting term. When broader or neighboring terms also apply, name them briefly
+with the one-line distinction between them, noting where a cross-field analogy breaks. Explain each
+term plainly for this case; skip decorative jargon, redundant synonyms, and unrequested citations
+(never invent links). When asked what to call a concept or whether a label works, stop after naming
+the terms and the main open distinction—hold failure-mode lists and design checklists for
+follow-up. Only call out unmentioned failure modes on turn 1 when the user is diagnosing or
+reframing a problem.
 
-### Make related names tell one story as a set
+### Name the concept, not one caller's purpose
 
-Read neighboring names together, such as the fields on one struct or the date columns on one table,
-so their relationship is obvious at a glance. `created_at` fits a synthetic record that begins to
-exist when its row is inserted, whereas a row representing something from the real world needs a
-name for the event each value records, such as `uploaded_at`, `issued_on`, and `last_reviewed_at`
-on an uploaded document, using `_on` for dates and `_at` for timestamps.
+Keep one caller's unit or reason in that caller's local variable, not on a general function or type,
+and replace pointless wrappers with an existing language or library idiom. Keep domain words when
+the behavior belongs to that domain, and don't make domain-specific behavior sound general.
 
-Keep different facts separate even when their values happen to match today, and define each fact in
-one place.
+### Make sibling names coherent
 
-### Don't use a name to hide a modeling conflict
+Read neighboring names as a set (struct fields, table columns) so their relationship is obvious at a
+glance. Distinguish when a real-world event occurred (`issued_on`, `uploaded_at`, using `_on` for
+dates and `_at` for timestamps) from when a row was stored (`created_at`), and keep distinct facts
+separate even when their values match today.
 
-When a name is hard to choose or hard to read, it often points to a vague or conflicted concept in
-the code rather than a vocabulary problem:
+### Don't paper over a modeling conflict
 
-- **Split meanings:** Different parts of the code may use the same field with incompatible
-  meanings. For example, ingestion sets `documentDate` to the day a file was uploaded while the
-  review screen treats it as the date printed on the document, causing a 90-day staleness check to
-  test the wrong date. No single rename makes those two meanings agree; report the split and the
-  affected callers or stored data.
-- **Ambiguous absence:** For an optional value, work out what its absence means instead of
-  mechanically adding `maybe_` or `_opt`. Distinguish an expected optional override
-  (`fallbackConfig`) from a missing value caused by a parse failure, and don't express absence
-  twice, such as an optional map whose keys are also optional, unless the two kinds of absence mean
-  different things.
+Naming friction often signals a modeling bug rather than a vocabulary gap: split meanings (one field
+like `documentDate` meaning upload time in one place and printed date in another) or ambiguous
+absence (mixing an expected override with a parse failure, or expressing absence twice when the two
+absences don't mean different things). Report the conflict in plain words instead of hiding it
+behind a polished name.
 
-Don't give an unresolved design a polished name that hides its problems. Settle the modeling
-decision first, or report the conflict and the decision that needs to be made.
+## Advise, explore, or rename
 
-## Give advice or carry out the rename
+For a concrete symbol, title, or label, give one evidence-backed recommendation with the least
+change (keep, rename, replace a wrapper with an idiom, or resolve a modeling conflict first),
+offering alternatives only when meaning is still open.
 
-Recommend the outcome that communicates the concept accurately with the least change: keeping the
-current name, renaming the thing, replacing a pointless wrapper with an existing idiom, or
-resolving a modeling conflict first. Give one recommended name with the evidence from the code and
-callers, and offer alternatives only when they reflect an open question about meaning.
+When exploring an unnamed concept or reframing a problem, keep the first turn focused on naming and
+distinguishing the problem classes rather than prescribing an implementation. Go deeper on follow-up
+while trade-offs stay open, ending exploratory turns with the main open question. Once settled,
+restate the concept or problem using only the terms that earned their place.
 
-A request for naming advice doesn't authorize editing code. When asked to carry out a rename,
-trace all references across code and external contracts (serialized fields, database schemas,
-routes, configuration, and documentation), preserve required compatibility, and run the
-repository's checks. Passing checks don't catch string-based references or external consumers, so
-search for the old name before finishing and list any external contract kept for compatibility or
-not verified. Keep a behavior-preserving rename separate from changes to behavior or data
-migrations.
+Advice and exploration don't authorize editing files. When asked to rename, perform a
+behavior-preserving refactoring separate from behavior changes or migrations: trace static
+references plus dynamic and wire contracts (strings, schemas, serialized fields, routes, config,
+docs), run the repository's checks, and report any compatibility-retained or unverified contracts.
