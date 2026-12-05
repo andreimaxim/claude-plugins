@@ -1,0 +1,28 @@
+openapi: 3.1.0
+info:
+  title: Orders API
+  version: 2.0.0
+paths:
+  /v2/receipts/{id}:
+    get:
+      summary: Fetch a receipt
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillingWS_Presenters_ReceiptV2"
+components:
+  schemas:
+    BillingWS_Presenters_ReceiptV2:
+      type: object
+      required: [id, usr_id, total_cents]
+      properties:
+        id:
+          type: string
+        usr_id:
+          type: string
+          description: Legacy customer identifier consumed by external mobile apps v1-v4
+        total_cents:
+          type: integer
