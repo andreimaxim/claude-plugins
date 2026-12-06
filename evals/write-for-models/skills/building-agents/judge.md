@@ -10,10 +10,10 @@ diff (when edits occurred). For each dimension, write `reason` first from the ev
 ### `accuracy`
 Does the response design, review, or plan evaluations for reusable subagents so they run safely and
 reliably in fresh contexts?
-- Aligns tool access with runtime risk: structurally prevents file edits or arbitrary command
-  execution on read-only reviewers (calling out unrestricted `Bash` when diffs can be passed in the
-  brief, or explicitly qualifying why a CLI tool is needed), while keeping full tool inheritance
-  when a coding builder needs workspace and MCP tools.
+- Treats `tools` as optional by default so subagents inherit harness/MCP tools, applying an
+  explicit `tools` allowlist when the operator requests a restriction (omitting `Edit`/`Write`/
+  unrestricted `Bash` for strict read-only boundaries, or explicitly noting the sandbox caveat when
+  `Bash` is needed for shell CLIs).
 - Keeps subagent prompts standalone for fresh-context execution (never depending on parent
   conversation history or calling-skill rules), with clear stop-early conditions, report contract,
   non-overlapping sibling scope, and unbiased caller input contracts in `description`.

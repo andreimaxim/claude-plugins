@@ -1,6 +1,6 @@
 ---
 name: building-agents
-description: "Defines, validates, and evaluates reusable subagents, including their role, frontmatter, tool boundaries, caller input contracts, and behavioral evals. Applies when creating, reviewing, or revising a subagent or agent file (its scope, tools, model, or handoff contract), or evaluating its behavior."
+description: "Defines, validates, and evaluates reusable subagents, including their role, frontmatter, tool boundaries, caller input contracts, and behavioral evals. Applies when creating, reviewing, or revising a subagent (its scope, tools, model, or handoff contract), or evaluating a subagent's behavior."
 ---
 
 # Building agents
@@ -27,13 +27,12 @@ frontmatter followed by the system prompt body:
 - **Model and effort.** Use `model: inherit` by default. Pin a specific model or `effort` only
   when the role genuinely needs stronger reasoning (such as skeptical review) or lower latency
   and cost (such as external source lookup).
-- **Tools.** Restrict `tools` to enforce boundaries structurally rather than relying on prose
-  warnings alone. Give strictly read-only inspection roles `Read, Glob, Grep` (without `Edit`,
-  `Write`, or unrestricted `Bash`); if the reviewer needs a diff or command output, have the caller
-  supply it in the brief. Add `Bash` only when the role genuinely needs read-only shell commands
-  that the brief cannot supply, and note that unrestricted `Bash` can still modify files unless
-  constrained by sandbox or harness permissions. Omit `tools` when the subagent needs full tool
-  inheritance, such as a coding builder.
+- **Tools.** Optional. Omit `tools` by default so the subagent inherits the harness's tools
+  (including MCP servers and workspace helpers). Add an explicit `tools` allowlist only when the
+  operator asks to restrict tools. When restricting tools to enforce a strict read-only boundary,
+  omit `Edit`, `Write`, and unrestricted `Bash` (having callers supply diffs or command output in
+  the brief), or note that unrestricted `Bash` still relies on sandbox or harness permissions to
+  stay read-only.
 
 A read-only reviewer could use this frontmatter:
 
@@ -42,7 +41,6 @@ name: code-reviewer
 description: Reviews a diff, plan, or design as a skeptic and reports what should block it alongside the smallest fix for each blocker. Supply the diff text or file paths to review, what the work is meant to do, and any open questions, without telling it your conclusion. Use it to look for holes in a shaped plan, review an implementation, or judge between competing designs.
 model: opus
 effort: high
-tools: Read, Glob, Grep
 ```
 
 ## System prompt
@@ -75,8 +73,9 @@ Before shipping or accepting an agent file, check:
 
 - The description routes cleanly against sibling agents and names the required brief inputs.
 - `model` and `effort` fit the role's reasoning needs.
-- `tools` matches the safety boundary (no unrestricted `Bash` on strict read-only inspectors, and
-  omitted `tools` on full coding builders).
+- If `tools` is set, verify the restriction is intentional for the role and doesn't accidentally
+  drop required workspace or MCP tools (and doesn't claim strict read-only enforcement while
+  granting unrestricted `Bash`).
 - Every safety guard the subagent depends on lives inside its own file, not only in a calling
   skill.
 - The body has no conflicting or repeated rules.

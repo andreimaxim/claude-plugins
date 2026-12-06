@@ -24,6 +24,7 @@ export interface SessionRunOptions {
   skills?: Options["skills"];
   maxBudgetUsd?: number;
   maxTurns?: number;
+  agent?: string;
   stopAfterSkill?: boolean;
   timeoutMs?: number;
   jsonSchema?: Record<string, unknown>;
@@ -70,6 +71,7 @@ async function runSingleTurn(
     permissionMode: options.permissionMode ?? "dontAsk",
     maxBudgetUsd: options.maxBudgetUsd ?? 1.0,
     ...(options.maxTurns !== undefined ? { maxTurns: options.maxTurns } : {}),
+    ...(options.agent ? { agent: options.agent } : {}),
     plugins,
     abortController,
     env: isolatedGitEnv(),

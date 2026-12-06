@@ -124,11 +124,15 @@ export async function runSample(target: EvalTarget, opts: SampleOptions): Promis
       const { value: session, workspace } = await runInWorkspace(
         fixtureDir,
         async (cwd) => {
+          const forceAgent =
+            run.mode === "force-skill" && tc.expectActivated && target.kind === "agents"
+              ? `${target.plugin}:${target.name}`
+              : undefined;
           const sess = await runSession({
             cwd,
             prompt,
             plugins: pluginMode,
-            systemPrompt: { type: "preset", preset: "claude_code" },
+            ...(forceAgent ? { agent: forceAgent } : { systemPrompt: { type: "preset", preset: "claude_code" } }),
             tools: { type: "preset", preset: "claude_code" },
             permissionMode: SUBJECT_PERMISSION_MODE,
             maxBudgetUsd: tc.maxBudgetUsd ?? SUBJECT_MAX_BUDGET_USD,

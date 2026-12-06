@@ -17,6 +17,7 @@ function bashCommandMentionsOrGlobsFile(
   if (!fixtureFilePaths || fixtureFilePaths.length === 0) return false;
   const matchingFixturePaths = fixtureFilePaths.filter((p) => pathMatchesFile(p, fileName));
   if (matchingFixturePaths.length === 0) return false;
+  if (/\$\(\s*git\s+ls-files\b|`\s*git\s+ls-files\b/.test(command)) return true;
   const tokens = command.match(/[^\s"'|;&]+/g) ?? [];
   for (const tok of tokens) {
     if (!/[*?[\]]/.test(tok)) continue;

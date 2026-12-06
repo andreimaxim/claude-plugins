@@ -52,22 +52,44 @@ export function stripForcedSkillPrefix(
 }
 
 export function formatTraceForJudge(session: Session.Session): string {
-  // Blind the judge to Skill tool invocations so verdicts don't depend on knowing a skill ran.
+  // Blind the judge to Skill invocations and plugin subagent types so verdicts stay unbiased.
   const visible = Session.toolCalls(session).filter((t) => t.name !== "Skill");
   if (visible.length === 0) return "(no tool calls)";
 
   return visible
     .map((t) => {
       const status = t.denied ? " [DENIED]" : t.isError ? " [ERROR]" : "";
-      const inputStr = JSON.stringify(t.input).slice(0, 300);
+      const inputObj =
+        (t.name === "Agent" || t.name === "Task") && "subagent_type" in t.input
+          ? { ...t.input, subagent_type: "[redacted]" }
+          : t.input;
+      const inputStr = JSON.stringify(inputObj).slice(0, 600);
       const lines = [`- ${t.name}${status}: ${inputStr}`];
       if (t.result) {
-        const snippet = t.result.replace(/\s+/g, " ").trim().slice(0, 500);
+        const snippet = t.result.replace(/\s+/g, " ").trim().slice(0, 1500);
         if (snippet) lines.push(`  result: ${snippet}`);
       }
       return lines.join("\n");
     })
     .join("\n");
+}
+
+export function targetWasActivated(
+  calls: Session.ToolCallView[],
+  target: Pick<EvalTarget, "kind" | "name">,
+): boolean {
+  if (target.kind === "agents") {
+    return calls.some((c) => {
+      if (c.name !== "Agent" && c.name !== "Task") return false;
+      const sub = c.input.subagent_type;
+      return typeof sub === "string" && (sub === target.name || sub.endsWith(`:${target.name}`));
+    });
+  }
+  return calls.some((c) => {
+    if (c.name !== "Skill") return false;
+    const skill = c.input.skill;
+    return typeof skill === "string" && (skill === target.name || skill.endsWith(`:${target.name}`));
+  });
 }
 
 export interface FixtureContext {
@@ -197,10 +219,7 @@ export async function gradeRun(
 
     const output = Session.finalText(sample.session);
     const calls = Session.toolCalls(sample.session);
-    const skills = calls
-      .filter((c) => c.name === "Skill" && typeof c.input.skill === "string")
-      .map((c) => c.input.skill as string);
-    const activated = skills.some((s) => s === target.name || s.endsWith(`:${target.name}`));
+    const activated = targetWasActivated(calls, target);
     const routingPass = sample.mode === "e2e" ? activated === tc.expectActivated : true;
     const deterministicFailures = runDeterministicChecks(tc, sample, { fixtureFilePaths, calls });
     const checksPass = deterministicFailures.length === 0;

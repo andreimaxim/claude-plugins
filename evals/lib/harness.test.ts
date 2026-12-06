@@ -23,6 +23,7 @@ import {
   isPlaceholderVerdict,
   resolveFixtureContext,
   stripForcedSkillPrefix,
+  targetWasActivated,
 } from "./grade.ts";
 import { evaluateRoutingOutcome, renderRoutingSummary } from "./routing.ts";
 import { runInWorkspace } from "./workspace.ts";
@@ -480,11 +481,12 @@ describe("runDeterministicChecks and near-miss reporting", () => {
 });
 
 describe("judge blinding and tool trace", () => {
-  it("hides Skill calls and includes denied status and results", () => {
+  it("hides Skill calls, redacts Agent subagent_type, and detects agent activation", () => {
     const session = makeSession({
       messages: [
         assistantMsg([
           { type: "tool_use", id: "s1", name: "Skill", input: { skill: "write-for-people:naming-things" } },
+          { type: "tool_use", id: "a1", name: "Agent", input: { subagent_type: "plan-and-build:reviewer", prompt: "Review diff" } },
           { type: "tool_use", id: "b1", name: "Bash", input: { command: "node --test order.test.ts" } },
           { type: "tool_use", id: "b2", name: "Bash", input: { command: "rm -rf /tmp/x" } },
         ]),
@@ -495,8 +497,15 @@ describe("judge blinding and tool trace", () => {
     const trace = formatTraceForJudge(session);
     assert.equal(trace.includes("Skill"), false);
     assert.equal(trace.includes("naming-things"), false);
+    assert.equal(trace.includes("plan-and-build:reviewer"), false);
+    assert.equal(trace.includes("[redacted]"), true);
     assert.equal(trace.includes("ok 1 - formats order status"), true);
     assert.equal(trace.includes("[DENIED]"), true);
+
+    const calls = Session.toolCalls(session);
+    assert.equal(targetWasActivated(calls, { kind: "skills", name: "naming-things" }), true);
+    assert.equal(targetWasActivated(calls, { kind: "agents", name: "reviewer" }), true);
+    assert.equal(targetWasActivated(calls, { kind: "agents", name: "builder" }), false);
   });
 
   it("strips forced skill slash prefix from prompts", () => {
@@ -862,6 +871,19 @@ describe("hashing, workspace filtering, staging, and text proxies", () => {
       },
     ];
     assert.equal(fileWasRead(loopRead, "types.ts", { fixtureFilePaths: ["types.ts"] }), true);
+
+    const gitLsFilesRead: Session.ToolCallView[] = [
+      {
+        id: "7",
+        name: "Bash",
+        input: { command: "cat $(git ls-files)" },
+        result: "export const ok = true;",
+        denied: false,
+        isError: false,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(gitLsFilesRead, "types.ts", { fixtureFilePaths: ["types.ts"] }), true);
   });
 
   it("detects placeholder judge verdicts without rejecting short real reasons", async () => {

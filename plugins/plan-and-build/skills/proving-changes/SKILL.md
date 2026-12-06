@@ -30,42 +30,48 @@ claim:
 - **Control cases and neighbors.** Check a nearby case whose behavior must stay the same, and check
   adjacent features that share the edited code.
 - **Operational checks.** When the change could affect them, check resource cleanup and behavior
-  after a restart, reload, or reconnect. For a performance claim, ask the `profiler` subagent to
-  measure before and after, passing the claim, the revisions to compare, the command or path to
-  measure, and the shared settings and data.
+  after a restart, reload, or reconnect. For a performance claim, ask `profiler` to measure before
+  and after, passing the claim, the revisions or working-tree change to compare, the command or
+  path to measure, and the shared settings and data.
 
 Drive the change as close to how a user or caller reaches it as the environment and the user's
 authorization allow, e.g., through the deployed or staging interface, the full local stack, or the
 changed component with its real neighbors. A request for proof doesn't authorize deploying, writing
 to production, or running disruptive checks against shared services. When the software ships as a
 built package, container, or binary, run the built output rather than running directly from the
-source checkout, so the proof also covers the build and packaging step. Name the test level in your
-report, and state what any shortcut or mock skipped.
+source checkout, so the proof also covers the build and packaging step.
 
 ## Run before and after
 
-Name the baseline and changed revisions. Run both in isolated checkouts (such as a detached
-temporary git worktree) without disturbing the user's working tree, and make any deliberate bug
-injection or test edits only in an isolated checkout. Clean up temporary worktrees, files, and
-processes when done.
+Follow these steps in order without disturbing the user's working tree or branch refs:
 
-For a bug fix, run the failing scenario on the unchanged code first and capture the failure. For a
-new feature, capture the starting state so the result can be compared against it. Put the steps in
-a script or repeatable procedure that you will run unchanged after you apply the edit.
-
-Confirm that each run executes the version you intend. Restart long-running processes after
-switching code, and check a build hash, version string, or log line that differs between the two
-versions. For a refactor or new test tooling, plant a small deliberate bug once in an isolated
-checkout and confirm that the check fails.
-
-If a failure doesn't reproduce on the unchanged code, a passing run after the edit proves nothing.
-Adjust the environment, timing, or data until the failure reproduces. If it still doesn't
-reproduce, say so and narrow your claim.
-
-After you apply the change, rerun the identical procedure across all chosen cases with the same
-input, timing, and viewport. When a race or transition is too fast to see, force the timing the
-same way in both runs. When the outcome varies between runs, such as a feature that calls a
-language model, run each case multiple times on both sides and report pass rates.
+1. **Isolate baseline and candidate checkouts.** Name the baseline and candidate states explicitly.
+   When comparing committed revisions, check out both in detached temporary git worktrees. When the
+   candidate includes uncommitted work, check out the baseline in a detached temporary worktree at
+   the base revision (e.g., `HEAD` when all changes are uncommitted), create a second detached
+   worktree at `HEAD`, apply the scoped staged, unstaged, and relevant untracked changes into it,
+   and verify its contents match the intended change before running. Make any deliberate bug
+   injection or test edits only in an isolated checkout.
+2. **Capture the baseline first.** Confirm the checkout executes the baseline version (restart
+   long-running processes and check a build hash, version string, or distinguishing log line). For
+   a bug fix, run the failing scenario on the unchanged code and capture the failure; for a new
+   feature, capture the starting state. Put the steps in a repeatable script or procedure that you
+   will run unchanged on the candidate. If a failure doesn't reproduce on the unchanged code, adjust
+   the environment, timing, or data until it does; if it still doesn't reproduce, say so and narrow
+   your claim.
+3. **Rerun unchanged on the candidate.** Restart long-running processes, confirm the executed
+   candidate version, and run the identical procedure across all chosen cases with the same input,
+   timing, and viewport. When a race or transition is too fast to see, force the timing the same
+   way in both runs. When the outcome varies between runs (such as a feature calling a language
+   model), run each case multiple times on both sides and report pass rates. For a refactor or new
+   test tooling, plant a small deliberate bug once in an isolated checkout and confirm that the
+   check catches it.
+4. **Clean up.** Before finishing, remove all temporary worktrees, background processes, temporary
+   test data, accounts, sandboxes, or staging rows that the proof created, leaving the user's
+   working tree and branch refs in their starting state. Keep requested deliverable artifacts (such
+   as screenshots or recordings) only in a named output location outside the repository (or a path
+   the user explicitly requested); delete scratch scripts and include inline rerun instructions
+   instead.
 
 ## Collect and check the evidence
 
@@ -89,21 +95,21 @@ them.
 Before finishing, check the diff for changes your cases didn't exercise (such as a removed path,
 touched shared file, or configuration edit), add a case or name them as unproven, and confirm no
 temporary proof edits remain. If the target branch moved, rerun the decisive cases against the
-integrated result in an isolated checkout or say it was not tested. Delete any temporary test data,
-accounts, sandboxes, or staging rows that the proof created.
+integrated result in an isolated checkout or say it was not tested.
 
 ## Report the proof
 
 Start the report with one sentence that says what you proved and at what level, e.g., "Verified end
-to end on the local stack, and not yet deployed." Then include the following:
+to end on the local stack, and not yet deployed." Then include:
 
 - One list item per case, covering the target scenarios, invariants, and control cases, with the
   before result, the after result, and the expected result.
 - The screenshots and recordings, each labeled with the state it shows, together with the log
   lines, state values, and numbers that support them.
-- The paths to the artifacts and reproduction scripts so a reviewer can rerun the proof, and any
-  runs you discarded and why.
-- What isn't proven and why, such as an untested platform, production timing, or a skipped surface.
+- The paths to any requested output artifacts (or inline rerun commands when scratch scripts were
+  deleted), and any runs you discarded and why.
+- What isn't proven and why, including what any shortcut, mock, untested platform, production
+  timing, or skipped surface left uncovered.
 
 Keep your claim no larger than the evidence. Separate a bug you reproduced and fixed from a path
 that simply didn't fail during the run. Silence in logs only shows that a case was handled when the

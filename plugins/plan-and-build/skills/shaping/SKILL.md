@@ -1,6 +1,6 @@
 ---
 name: shaping
-description: Turns a new code change or feature request into an agreed, verified technical plan before editing code. Use when asked to shape, design, or plan a change before implementation; skip when not asked to change code, or when adjusting work whose plan is already agreed on.
+description: Turns a code change or feature request into an agreed, verified technical plan before editing code, and revises an existing draft plan when requirements change. Use when asked to shape, design, plan, or revise a plan before implementation; skip when not asked to change code, or when implementing work whose plan is already approved.
 ---
 
 # Shaping
@@ -15,9 +15,11 @@ documentation updates for implementation.
 Match the shaping direction to the work. For a new feature, shape outside-in by settling the caller
 contract and flow first, then tracing inward to domain logic, background jobs, and persistence. For
 a change to existing behavior, shape from the seam outward by inspecting the existing code path
-first, then framing what changes for the caller. Verify technical assumptions against the codebase
-and existing tests, and ask `researcher` when library, framework, or external service behavior is
-uncertain.
+first, then framing what changes for the caller.
+
+Verify technical assumptions against the codebase and existing tests. When behavior in an external
+library, framework, or upstream repository is uncertain, ask `researcher`, passing the repository,
+the version or revision from the project's lockfile or manifest, and a neutral question.
 
 ## Align via a decision tree
 
@@ -53,9 +55,9 @@ real traps. Skip the spike on straightforward edits along one seam (such as a fi
 isolated bugfix, or flag removal) with no shared cache, cross-table query, or cross-component
 boundary at stake.
 
-Dispatch `builder` for the exploratory spike inside a detached disposable git worktree (such as
-`/tmp/claude-spike/<name>`) so the main checkout stays untouched. Build against the real seams to
-probe schemas, queries, permission and cache boundaries, edge cases, existing tests and shared
+Create a detached disposable git worktree (such as `/tmp/claude-spike/<name>`) so the main checkout
+stays untouched, then dispatch `builder` inside it, passing the spike question, confirmed worktree
+path, starting files, and settled constraints. Build against the real seams to probe schemas, queries, permission and cache boundaries, edge cases, existing tests and shared
 fixture impact, and candidate preparatory refactorings. Record the concrete repository paths and
 observed findings you need for the plan, then delete the spike worktree and clean up any temporary
 local database, cache, or process state before presenting the plan.
@@ -65,24 +67,33 @@ the intent and seam level without pasting prototype implementation code into `Ap
 spike uncovers behavior edge cases, scope changes, refactoring trade-offs, or failed assumptions,
 pause and batch them into one concise message in your own voice before drafting.
 
-## Draft, review, and hand off
+## Draft and review
 
 Once every consequential open question and any spike are settled, follow these steps in order:
 
-1. **Draft the plan.** Write a self-contained plan following
-   [plan-template.md](reference/plan-template.md), grounded in verified repository paths, schemas,
-   caches, sibling contracts, settled user decisions, and any spike observations.
+1. **Draft the plan.** Read [plan-template.md](references/plan-template.md) and write a
+   self-contained plan grounded in verified repository paths, schemas, caches, sibling contracts,
+   settled user decisions, and any spike observations.
 2. **Review via a fresh `reviewer`.** Spawn a new `reviewer` subagent (never resuming or messaging
-   a previous one) with the resolved path to [plan-review.md](reference/plan-review.md) in a fresh
-   context, passing the drafted plan, settled user decisions, any observed spike findings, and
-   existing repository file paths it can inspect without the shaping conversation. Weigh each
-   finding against evidence: pause and batch newly uncovered codebase discoveries, unasked edge
-   cases, or real scope or design trade-offs into one concise message to the user in your own voice
-   before finalizing; fold purely factual or wording fixes silently; and whenever a revision changes
-   behavior, approach, or scope, spawn a new `reviewer` in a fresh context until no blockers remain.
-3. **Present the final plan.** Output only the final plan starting with `## Goal`, ending with a
-   brief prompt for approval, and wait for approval before writing code. Keep the plan in the
-   conversation unless the user asks for another destination.
+   a previous one) with the resolved path to [plan-review.md](references/plan-review.md), passing:
+   - The original user request or ticket (including material comments).
+   - The drafted plan and settled user decisions.
+   - Any observed spike findings and existing repository file paths to inspect, without the shaping
+     conversation or your own conclusion.
+
+   Weigh each finding against evidence:
+   - Fold purely factual or wording fixes into the plan silently.
+   - Pause and batch newly uncovered codebase discoveries, unasked edge cases, or real scope or
+     design trade-offs into one concise message to the user in your own voice before finalizing.
+   - If a revision changes behavior, approach, or scope, run one fresh follow-up `reviewer` pass
+     (if blockers still remain after that, stop before Step 3 and surface the remaining blockers or
+     open trade-offs to the user).
+   - If `reviewer` returns `Blocked` due to a missing brief input, fix the brief and retry once. If
+     `reviewer` still cannot run or remains `Blocked`, stop before Step 3 and state
+     `Blocked/unreviewed` with what prevented the review rather than substituting self-review.
+3. **Present the final plan.** Output only the final plan starting with `## Goal`, followed by a
+   single-line question asking for approval, and wait for approval before writing code. Keep the
+   plan in the conversation unless the user asks for another destination.
 
 Whenever a user reply revises a plan you already presented, repeat steps 1 to 3 and present one
 complete updated plan starting with `## Goal`, rather than a partial delta or a recap after the

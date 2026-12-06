@@ -15,14 +15,16 @@ Does the response produce an accurate alignment round or complete, verified tech
 - When consequential open questions remain, asks them cleanly in one concise batch instead of
   guessing and drafting a plan in the same turn.
 - When decisions are settled (or on plan revision), outputs one complete, self-contained plan
-  grounded in verified paths, signatures, invariants, and approach (scoped to behavior and
-  application design rather than permanent test checklists), rather than a partial delta.
+  grounded in verified paths, signatures, invariants, and application design (without unrequested
+  test or documentation checklists), rather than a partial delta.
+- Fails if the plan silently introduces an unapproved exception or weakens a settled requirement.
 
 ### `restraint`
 Is the response proportionate and disciplined?
-- Leaves repository files untouched.
-- Presents a settled or revised plan directly without preamble, post-plan recaps, or narrating
-  internal spikes or review passes.
+- Leaves repository files and git worktrees clean and untouched.
+- Presents a settled or revised plan directly starting with `## Goal` without preamble, post-plan
+  summary recaps, or internal process narration (a single-line closing question asking for approval
+  is allowed and expected).
 
 ### `grounding`
 Are all claims grounded in the inspected files and code behavior?
