@@ -65,7 +65,7 @@ async function runSingleTurn(
     strictMcpConfig: true,
     settingSources: [],
     permissionMode: options.permissionMode ?? "dontAsk",
-    maxBudgetUsd: options.maxBudgetUsd ?? 0.5,
+    maxBudgetUsd: options.maxBudgetUsd ?? 1.0,
     plugins,
     abortController,
     ...(options.systemPrompt !== undefined ? { systemPrompt: options.systemPrompt } : {}),

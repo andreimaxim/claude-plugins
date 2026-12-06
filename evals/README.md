@@ -42,9 +42,9 @@ Run offline harness checks with `npm run typecheck` and `npm run test:evals`.
 
 ### Leave-one-out control and environment parity
 
-Candidate runs are compared against a leave-one-out baseline (`--baseline`) rather than a zero-plugin run. Removing every plugin measures the whole bundle instead of the target skill, because sibling plugins can activate on near-misses and change response length or structure. Subjects also run with the `claude_code` system prompt preset and standard file tools so eval behavior matches real Claude Code sessions.
+Candidate runs are compared against a leave-one-out baseline (`--baseline`) rather than a zero-plugin run. Removing every plugin measures the whole bundle instead of the target skill, because sibling plugins can activate on near-misses and change response length or structure. Subjects also run with the `claude_code` system prompt preset and full Claude Code toolset under `permissionMode: "auto"` (with a `$1.00` default per-sample budget) so eval behavior matches real Claude Code sessions.
 
-Comparison deltas (`vs Base`) appear only when a candidate and baseline share the same `datasetHash`, judged case cohort, model, system prompt preset, and `judgeHash`. Separating `datasetHash` from `judgeHash` keeps rubric changes distinct from prompt or fixture changes.
+Comparison deltas (`vs Base`) appear only when a candidate and baseline share the same `datasetHash`, judged case cohort, model, system prompt preset, permission mode, budget, and `judgeHash`. Separating `datasetHash` from `judgeHash` keeps rubric changes distinct from prompt or fixture changes.
 
 ### Separating routing from instruction quality
 
@@ -62,6 +62,6 @@ Easy cases that already pass at baseline remain in the suite as regression guard
 
 ### Blinded and calibrated judging
 
-The judge does not see `Skill` tool calls or forced `/<plugin>:<name>` prefixes, so verdicts depend on the response, workspace files, tool trace, and diff rather than knowing a skill ran. Rubrics avoid wording copied from the skill so they measure outcome quality rather than compliance with a house style. Deterministic checks (required file reads, forbidden edits, verification commands, and out-of-bounds line citations) run separately from the model judge and apply to near-miss cases too.
+The judge does not see `Skill` tool calls or forced `/<plugin>:<name>` prefixes, so verdicts depend on the response, workspace files, tool trace, and diff rather than knowing a skill ran. Rubrics avoid wording copied from the skill so they measure outcome quality rather than compliance with a house style. Deterministic checks (required file reads, forbidden edits, and verification commands) run separately from the model judge and apply to near-miss cases too, while out-of-bounds line-citation warnings are surfaced alongside `grounding`.
 
 Before trusting a new or edited rubric, check it against ground truth. First, label a blind sample of saved responses by hand and check agreement per dimension. Second, feed synthetic known-bad answers to verify that a dimension with a 100% pass rate can actually fail. Third, re-grade the same frozen samples multiple times (using versioned grade passes) to measure the judge's flip rate.

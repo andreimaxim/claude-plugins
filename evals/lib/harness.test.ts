@@ -293,6 +293,82 @@ describe("fileWasRead", () => {
     assert.equal(fileWasRead(calls, "README.md"), true);
   });
 
+  it("counts nested child Read calls, not prose mentions in Task/Agent results", () => {
+    const proseOnly: Session.ToolCallView[] = [
+      {
+        id: "a1",
+        name: "Task",
+        input: { prompt: "Find callers" },
+        result: "I did not inspect billing/webhook_handler.ts.",
+        isError: false,
+        denied: false,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(proseOnly, "billing/webhook_handler.ts"), false);
+
+    const childRead: Session.ToolCallView[] = [
+      ...proseOnly,
+      {
+        id: "r1",
+        name: "Read",
+        input: { file_path: "/tmp/work/billing/webhook_handler.ts" },
+        result: "export async function handleBillingWebhook() {}",
+        isError: false,
+        denied: false,
+        parentToolUseId: "a1",
+      },
+    ];
+    assert.equal(fileWasRead(childRead, "billing/webhook_handler.ts"), true);
+  });
+
+  it("rejects bare directory listings and matches globbed cat even with content results", () => {
+    const lsOnly: Session.ToolCallView[] = [
+      {
+        id: "b1",
+        name: "Bash",
+        input: { command: "ls -la && find . -type f" },
+        result: "-rw-r--r-- 1 u u 100 shard_client.ts\n./shard_client.ts",
+        isError: false,
+        denied: false,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(lsOnly, "shard_client.ts"), false);
+
+    const lsAndGrepMiss: Session.ToolCallView[] = [
+      {
+        id: "b2",
+        name: "Bash",
+        input: { command: "ls -la && grep -rn foo ." },
+        result: "-rw-r--r-- 1 u u 100 shard_client.ts\n./gateway.ts:1:foo",
+        isError: false,
+        denied: false,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(lsAndGrepMiss, "shard_client.ts"), false);
+    assert.equal(fileWasRead(lsAndGrepMiss, "gateway.ts"), true);
+
+    const globCatWithResult: Session.ToolCallView[] = [
+      {
+        id: "b3",
+        name: "Bash",
+        input: { command: "cat sync/*.py" },
+        result: "def sync_prices(): pass\ndef sync_inventory(): pass",
+        isError: false,
+        denied: false,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(
+      fileWasRead(globCatWithResult, "sync/prices.py", {
+        fixtureFilePaths: ["sync/catalog.py", "sync/prices.py", "sync/inventory.py"],
+      }),
+      true,
+    );
+  });
+
   it("recognizes wildcard Bash reads without results via fixture paths", () => {
     const calls: Session.ToolCallView[] = [
       {
@@ -464,9 +540,32 @@ describe("baseline compatibility, numeric metrics, and paired W/T/L", () => {
         makeGrade({ caseId: "02", trial: 1, qualityPass: false }),
       ],
     );
+    const wrongPermBase = makeRunRecord(
+      "base-perm",
+      { mode: "baseline", permissionMode: "auto" },
+      [
+        makeGrade({ caseId: "01", trial: 1, qualityPass: false }),
+        makeGrade({ caseId: "02", trial: 1, qualityPass: false }),
+      ],
+    );
+    const wrongBudgetBase = makeRunRecord(
+      "base-budget",
+      { mode: "baseline", maxBudgetUsd: 1.0 },
+      [
+        makeGrade({ caseId: "01", trial: 1, qualityPass: false }),
+        makeGrade({ caseId: "02", trial: 1, qualityPass: false }),
+      ],
+    );
 
     assert.equal(
-      findCompatibleBaseline(candidate, [nearMissOnlyBase, wrongPresetBase, wrongModelBase, candidate]),
+      findCompatibleBaseline(candidate, [
+        nearMissOnlyBase,
+        wrongPresetBase,
+        wrongModelBase,
+        wrongPermBase,
+        wrongBudgetBase,
+        candidate,
+      ]),
       null,
     );
   });

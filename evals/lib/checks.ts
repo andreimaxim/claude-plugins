@@ -30,6 +30,18 @@ function bashCommandMentionsOrGlobsFile(
   return false;
 }
 
+const BASH_READ_COMMAND_RE = /\b(cat|head|tail|nl|sed|awk|bat|less|more|grep|rg)\b/;
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function resultShowsContentForFile(result: string, fileName: string): boolean {
+  const escaped = escapeRegExp(fileName);
+  // Match multi-file headers (`==> file <==`, `=== ./file ===`) or grep/rg hits (`file:12:` or `file:match`).
+  return new RegExp(`(?:==>|===)[^\\n]*${escaped}|(?:^|[\\s./])${escaped}:`, "m").test(result);
+}
+
 export function fileWasRead(
   calls: Session.ToolCallView[],
   fileName: string,
@@ -50,12 +62,11 @@ export function fileWasRead(
     }
 
     if (t.name === "Bash") {
-      // Never inspect input.description; only inspect command and non-error tool result.
+      // Never inspect input.description; require a content-reading command (not bare ls/find).
       const cmd = typeof t.input.command === "string" ? t.input.command : "";
-      if (typeof t.result === "string") {
-        return cmd.includes(fileName) || t.result.includes(fileName);
-      }
-      return bashCommandMentionsOrGlobsFile(cmd, fileName, opts?.fixtureFilePaths);
+      if (!BASH_READ_COMMAND_RE.test(cmd)) return false;
+      if (bashCommandMentionsOrGlobsFile(cmd, fileName, opts?.fixtureFilePaths)) return true;
+      return typeof t.result === "string" && resultShowsContentForFile(t.result, fileName);
     }
 
     return false;

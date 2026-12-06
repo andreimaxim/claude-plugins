@@ -17,6 +17,9 @@ import * as Session from "./session.ts";
 import type { EvalCase, EvalTarget } from "./targets.ts";
 import { runInWorkspace } from "./workspace.ts";
 
+const SUBJECT_PERMISSION_MODE = "auto" as const;
+const SUBJECT_MAX_BUDGET_USD = 1.0;
+
 function resolvePluginMode(
   target: EvalTarget,
   mode: SampleMode,
@@ -25,11 +28,6 @@ function resolvePluginMode(
   if (mode !== "baseline") return "all";
   if (baselineScope === "no-plugins") return "none";
   return { exclude: { plugin: target.plugin, kind: target.kind, name: target.name } };
-}
-
-function defaultAllowedTools(tc: EvalCase): string[] {
-  if (tc.allowedTools) return tc.allowedTools;
-  return tc.allowEdits ? ["Read", "Glob", "Grep", "Edit", "Write"] : ["Read", "Glob", "Grep"];
 }
 
 export interface SampleOptions {
@@ -52,6 +50,12 @@ export async function runSample(target: EvalTarget, opts: SampleOptions): Promis
 
   if (opts.resume) {
     run = await store.find(opts.resume);
+    const savedPerm = run.permissionMode ?? "dontAsk";
+    if (savedPerm !== SUBJECT_PERMISSION_MODE) {
+      throw new Error(
+        `Cannot resume run "${run.id}" (permissionMode=${savedPerm}) under permissionMode=${SUBJECT_PERMISSION_MODE}`,
+      );
+    }
     existingSamples = await store.loadSamples(run.id);
     const inputs = await store.resolveInputs(run.id, target);
     const idSet = new Set(run.caseIds);
@@ -86,6 +90,8 @@ export async function runSample(target: EvalTarget, opts: SampleOptions): Promis
       caseIds: cases.map((c) => c.id),
       sdkVersion: await getSdkVersion(),
       model: process.env.EVAL_MODEL || "default",
+      permissionMode: SUBJECT_PERMISSION_MODE,
+      maxBudgetUsd: SUBJECT_MAX_BUDGET_USD,
     });
     const inputs = await store.resolveInputs(run.id, target);
     fixturesDir = inputs.fixturesDir;
@@ -122,8 +128,9 @@ export async function runSample(target: EvalTarget, opts: SampleOptions): Promis
           plugins: pluginMode,
           systemPrompt: { type: "preset", preset: "claude_code" },
           tools: { type: "preset", preset: "claude_code" },
-          permissionMode: tc.allowEdits ? "acceptEdits" : "dontAsk",
-          allowedTools: defaultAllowedTools(tc),
+          permissionMode: SUBJECT_PERMISSION_MODE,
+          maxBudgetUsd: SUBJECT_MAX_BUDGET_USD,
+          ...(tc.allowedTools ? { allowedTools: tc.allowedTools } : {}),
           ...(pluginMode !== "none" ? { skills: "all" as const } : {}),
         });
         if (tc.verifyCommand) {

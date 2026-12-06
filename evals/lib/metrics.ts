@@ -168,6 +168,12 @@ export function isCompatibleBaseline(candidate: RunRecord, baseline: RunRecord):
   if (candidate.run.datasetHash !== baseline.run.datasetHash) return false;
   if (candidate.run.model !== baseline.run.model) return false;
   if (candidate.run.systemPromptPreset !== baseline.run.systemPromptPreset) return false;
+  if ((candidate.run.permissionMode ?? "dontAsk") !== (baseline.run.permissionMode ?? "dontAsk")) {
+    return false;
+  }
+  if ((candidate.run.maxBudgetUsd ?? 0.5) !== (baseline.run.maxBudgetUsd ?? 0.5)) {
+    return false;
+  }
   if (!candidate.run.judgeHash || !baseline.run.judgeHash) return false;
   if (candidate.run.judgeHash !== baseline.run.judgeHash) return false;
 

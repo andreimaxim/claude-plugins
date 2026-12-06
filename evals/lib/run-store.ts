@@ -1,3 +1,4 @@
+import type { PermissionMode } from "@anthropic-ai/claude-agent-sdk";
 import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { appendJsonl, exists, hashPaths, PLUGINS_DIR, readJsonl, writeJsonl } from "./fs.ts";
@@ -27,6 +28,8 @@ export interface Run {
   mode: SampleMode;
   baselineScope?: BaselineScope;
   systemPromptPreset: "claude_code" | "minimal";
+  permissionMode?: PermissionMode;
+  maxBudgetUsd?: number;
   status: "running" | "complete";
   trials: number;
   caseIds: string[];
@@ -149,6 +152,8 @@ export class RunStore {
       caseIds: string[];
       sdkVersion: string;
       model: string;
+      permissionMode?: PermissionMode;
+      maxBudgetUsd?: number;
     },
   ): Promise<Run> {
     const id = `${formatTimestamp()}-${opts.label}`;
@@ -180,6 +185,8 @@ export class RunStore {
       mode: opts.mode,
       ...(opts.mode === "baseline" && opts.baselineScope ? { baselineScope: opts.baselineScope } : {}),
       systemPromptPreset: "claude_code",
+      ...(opts.permissionMode ? { permissionMode: opts.permissionMode } : {}),
+      ...(opts.maxBudgetUsd !== undefined ? { maxBudgetUsd: opts.maxBudgetUsd } : {}),
       status: "running",
       trials: opts.trials,
       caseIds: opts.caseIds,
