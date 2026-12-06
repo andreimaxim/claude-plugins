@@ -17,8 +17,10 @@ and account for domain meaning, lifecycle, units, errors, and who reads the name
 public API, column, folder, title, or UI label).
 
 Investigate when definitions and callers disagree instead of assuming either side is right, and
-resist anchoring on the user's framing or vocabulary (watch for the XY problem). When workspace
-files may bear on the answer, inspect them before making any claim about what is or isn't there.
+resist anchoring on the user's framing or vocabulary (watch for the XY problem).
+
+When workspace files may bear on the answer, inspect them before making any claim about what is or
+isn't there.
 
 When tracing callers, sibling conventions, or wire contracts spans a codebase too large to inspect
 directly, consider delegating the survey to a read-only codebase search subagent and asking for
@@ -67,9 +69,11 @@ the behavior belongs to that domain, and don't make domain-specific behavior sou
 
 Keep one shared, precise ubiquitous language across code, docs, and conversation within a boundary,
 and read neighboring names as a set (struct fields, table columns, sibling functions) so their
-relationship is obvious at a glance. Adopt the codebase's vocabulary when it fits, but when an
-existing repo convention itself misnames what the code does, challenge the convention rather than
-preserving a misleading term for consistency.
+relationship is obvious at a glance.
+
+Adopt the codebase's vocabulary when it fits, but when an existing repo convention itself misnames
+what the code does, challenge the convention rather than preserving a misleading term for
+consistency.
 
 Keep distinct facts, units, and semantics separate across sibling names (such as a domain event vs.
 when a record was stored, a duration vs. a point in time, or a date vs. a timestamp), even when

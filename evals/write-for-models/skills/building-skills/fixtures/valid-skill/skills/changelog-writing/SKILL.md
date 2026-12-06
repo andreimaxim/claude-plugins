@@ -8,4 +8,4 @@ description: Drafts release changelog entries from merged pull requests since th
 Draft a release changelog entry from merged pull requests since the last git tag, grouped under
 Added, Changed, and Fixed. Skip internal refactors that do not affect users.
 
-See `reference/release-format.md` for category edge cases and formatting examples.
+See `references/release-format.md` for category edge cases and formatting examples.

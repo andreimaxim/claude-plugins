@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Reviews auth, permission, and cryptography diffs as a skeptic for exploitable vulnerabilities. Pass the base ref, diff scope, and threat model without your conclusion.
+description: Reviews auth, permission, and cryptography diffs as a skeptic for exploitable vulnerabilities. Pass the diff or changed file paths, and threat model without your conclusion.
 model: haiku
 effort: low
 tools: Read, Glob, Grep

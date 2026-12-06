@@ -5,7 +5,7 @@ The write-for-models plugin helps Claude Code write and revise instructions that
 ## Skills
 
 - `building-skills` defines, validates, and evaluates reusable skills, including their scope, activation conditions, layout, and references.
-- `building-agents` defines, validates, and evaluates reusable subagents, including their role, frontmatter, tool boundaries, and caller briefs.
+- `building-agents` defines, validates, and evaluates reusable subagents, including their role, frontmatter, tool boundaries, and caller input contracts.
 - `writing-prompts` writes and revises instructions for an agent across skill bodies, subagent prompts, and briefs.
 
 ## Install
@@ -18,6 +18,7 @@ claude plugin install write-for-models@andreimaxim
 ## Example prompts
 
 - `/write-for-models:building-skills Create a skill for writing release notes from the current branch's changes. Define when it should load and when it shouldn't.`
+- `/write-for-models:building-agents Review agents/dependency-auditor.md. Check whether it can modify files and whether its description tells callers what to supply.`
 - `/write-for-models:writing-prompts Review this subagent prompt for repeated or conflicting instructions, and propose a version that states the expected result instead of a step list.`
 - `/write-for-models:writing-prompts Write a brief for a reviewing subagent to check the current branch's changes without biasing its conclusion.`
 

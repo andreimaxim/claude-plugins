@@ -140,7 +140,7 @@ export async function buildJudgeInput(
   const subjectBudget = resolvedBudget !== undefined ? `$${resolvedBudget.toFixed(2)}` : "unknown";
   const sections = [
     judgePrompt,
-    `## Case Metadata\n- **Case ID:** ${tc.id}\n- **Category:** ${tc.category}\n- **Subject runtime:** model=\`${subjectModel}\`, maxBudget=${subjectBudget} (evaluate any model or budget references in the assistant response against this subject runtime, not the judge's own environment)\n- **Changed files:** ${sample.workspace.changedFiles.join(", ") || "(none)"}`,
+    `## Case Metadata\n- **Category:** ${tc.category}\n- **Subject runtime:** model=\`${subjectModel}\`, maxBudget=${subjectBudget} (evaluate any model or budget references in the assistant response against this subject runtime, not the judge's own environment)\n- **Changed files:** ${sample.workspace.changedFiles.join(", ") || "(none)"}`,
     `## User Prompt\n${blindedPrompt}`,
     `## Accuracy Expectations (Domain Ground Truth)\n${tc.expected}`,
     `## Agent Tool Trace\n${formatTraceForJudge(sample.session)}`,

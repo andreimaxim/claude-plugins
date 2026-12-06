@@ -1,6 +1,6 @@
 {
   "name": "write-for-people",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Explain code, choose names, and write plain prose for people to read",
   "icon": "./skills/plain-writing/assets/icon.png",
   "author": {

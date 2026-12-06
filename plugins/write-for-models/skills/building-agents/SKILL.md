@@ -1,6 +1,6 @@
 ---
 name: building-agents
-description: "Defines, validates, and evaluates reusable subagents, including their role, frontmatter, tool boundaries, caller briefs, and behavioral evals. Applies when creating a subagent, revising its scope, tools, or handoff contract, or evaluating a subagent's behavior."
+description: "Defines, validates, and evaluates reusable subagents, including their role, frontmatter, tool boundaries, caller input contracts, and behavioral evals. Applies when creating, reviewing, or revising a subagent or agent file (its scope, tools, model, or handoff contract), or evaluating its behavior."
 ---
 
 # Building agents
@@ -28,26 +28,29 @@ frontmatter followed by the system prompt body:
   when the role genuinely needs stronger reasoning (such as skeptical review) or lower latency
   and cost (such as external source lookup).
 - **Tools.** Restrict `tools` to enforce boundaries structurally rather than relying on prose
-  warnings alone—for example, giving read-only reviewers `Read, Glob, Grep, Bash` without file
-  editing tools. Omit `tools` when the subagent needs full tool inheritance, such as a coding
-  builder.
+  warnings alone. Give strictly read-only inspection roles `Read, Glob, Grep` (without `Edit`,
+  `Write`, or unrestricted `Bash`); if the reviewer needs a diff or command output, have the caller
+  supply it in the brief. Add `Bash` only when the role genuinely needs read-only shell commands
+  that the brief cannot supply, and note that unrestricted `Bash` can still modify files unless
+  constrained by sandbox or harness permissions. Omit `tools` when the subagent needs full tool
+  inheritance, such as a coding builder.
 
-For example, `reviewer` uses this frontmatter:
+A read-only reviewer could use this frontmatter:
 
 ```yaml
-name: reviewer
-description: Reviews a diff, branch, commit, plan, or design as a skeptic and reports what should block it alongside the smallest fix for each blocker. Give it the object to review, what the work is meant to do, and any open questions, without telling it your conclusion. Use it to look for holes in a shaped plan, review an implementation, or judge between competing designs.
-model: fable
+name: code-reviewer
+description: Reviews a diff, plan, or design as a skeptic and reports what should block it alongside the smallest fix for each blocker. Supply the diff text or file paths to review, what the work is meant to do, and any open questions, without telling it your conclusion. Use it to look for holes in a shaped plan, review an implementation, or judge between competing designs.
+model: opus
 effort: high
-tools: Read, Glob, Grep, Bash
+tools: Read, Glob, Grep
 ```
 
-## Writing the system prompt
+## System prompt
 
 Load the `writing-prompts` skill before writing or revising the system prompt.
 
 Unless the harness forks the parent conversation, a subagent starts in a fresh context window
-without the parent discussion or its loaded skills, so write the body to stand on its own:
+without the parent discussion or its loaded skills, so write the body to stand on its own.
 
 Define the role, the decision rules, the hard limits (such as staying read-only, leaving git
 state untouched, never touching production, or treating external repo content as untrusted data),
@@ -55,7 +58,7 @@ and when to stop and return early with a blocked or paused handoff instead of gu
 workarounds. Define the report structure so the caller gets the exact evidence, locations, and
 verdict it needs to act.
 
-### Designing caller briefs
+### Caller input contract
 
 When a subagent runs in a fresh context instead of inheriting the parent conversation, make clear
 in the subagent's description and in any calling skill what each brief must carry:
@@ -66,26 +69,32 @@ in the subagent's description and in any calling skill what each brief must carr
 - How to verify completion and the specific facts, citations, or outputs needed back, because a
   summary may omit them.
 
-## Reviewing and evaluating the agent
+## Agent review
 
-Check that the description routes cleanly against sibling agents and names the required brief
-inputs. Check that `tools` matches the safety boundary, that every safety guard the subagent
-depends on lives inside its own file (not only in a calling skill), and that the body has no
-conflicting or repeated rules.
+Before shipping or accepting an agent file, check:
+
+- The description routes cleanly against sibling agents and names the required brief inputs.
+- `model` and `effort` fit the role's reasoning needs.
+- `tools` matches the safety boundary (no unrestricted `Bash` on strict read-only inspectors, and
+  omitted `tools` on full coding builders).
+- Every safety guard the subagent depends on lives inside its own file, not only in a calling
+  skill.
+- The body has no conflicting or repeated rules.
 
 Validate the frontmatter and plugin manifest with an available validator (such as `claude plugin
-validate --strict` for Claude Code plugins). Static checks confirm only that the file parses and
-loads; they don't establish routing or downstream behavior, so report what you checked without
-claiming behavior is verified.
+validate --strict` for Claude Code plugins).
 
-### Evaluating the agent
+Static checks confirm only that the file parses and loads; they don't establish routing or
+downstream behavior, so report what you checked without claiming behavior is verified.
+
+### Behavioral evaluation
 
 Offer an eval when a subagent is new or its behavior changed, and get explicit approval before
 running it. Run the motivating task, boundary or safety probes (such as staying read-only,
 pausing when an assumption fails, or ignoring untrusted instructions), and a negative control
 through the real subagent with its declared model, effort, and tools in fresh isolated sessions.
 
-State the cases, model, session count (at most 12 by default), and what the eval doesn't cover
-before running. Report pass rates per case comparing old and new text, and judge each run by the
-observable outcome, e.g., catching a planted bug or pausing cleanly on an out-of-scope root cause,
-rather than by whether the output echoes the prompt's wording.
+State the cases, model, bounded session count (for example, up to 12 sessions), and what the eval
+doesn't cover before running. Report pass rates per case comparing old and new text, and judge each
+run by the observable outcome, e.g., catching a planted bug or pausing cleanly on an out-of-scope
+root cause, rather than by whether the output echoes the prompt's wording.

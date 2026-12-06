@@ -25,9 +25,10 @@ behavior, non-obvious design choices and trade-offs, edge cases, and operational
 needs to judge.
 
 Keep the brief tight. Skip placeholder sections, unrelated unchanged code, boilerplate `Tests`
-sections that narrate routine unit tests, and word-for-word repetition across sections. When the
-user asks for only the PR body, output the body alone with no preamble, trailing commentary, or
-tool attribution footer.
+sections that narrate routine unit tests, and word-for-word repetition across sections.
+
+When the user asks for only the PR body, output the body alone with no preamble, trailing
+commentary, or tool attribution footer.
 
 ## Choosing visuals and format
 
@@ -62,10 +63,12 @@ when nothing richer renders.
 ## Constraints and verification
 
 Write impersonally about the system and the change, without first-person narration of what you
-checked or didn't run. Base every claim about behavior on the code, contracts, and tests. For
-branches and pull requests, inspect the complete combined diff against the base branch rather than
-relying on conversation history or intermediate commit messages (which can contradict the final
-diff), and state verified code behavior directly instead of quoting commit or ticket prose as proof.
+checked or didn't run.
+
+Base every claim about behavior on the code, contracts, and tests. For branches and pull requests,
+inspect the complete combined diff against the base branch rather than relying on conversation
+history or intermediate commit messages (which can contradict the final diff), and state verified
+code behavior directly instead of quoting commit or ticket prose as proof.
 
 Base every claim about why code was written a certain way on the commits, pull requests, or tickets
 that introduced it rather than a later rename or refactor. When the historical record doesn't state

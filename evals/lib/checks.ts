@@ -113,6 +113,48 @@ function isContentReadSubcommand(sub: string, fileName: string, fixtureFilePaths
   return bashCommandMentionsOrGlobsFile(sub, fileName, fixtureFilePaths);
 }
 
+function commandNotFoundForSegments(result: string, segs: ShellSegment[]): boolean {
+  const matches = [...result.matchAll(/(?:^|[\s:])([A-Za-z0-9_./-]+):\s*(?:command )?not found\b/gim)];
+  if (matches.length === 0) return /\bcommand not found\b/i.test(result);
+  const segCmds = new Set(
+    segs
+      .map((s) => s.text.trim().replace(/^(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*/, "").split(/\s+/)[0])
+      .filter(Boolean)
+      .map((cmd) => path.basename(cmd)),
+  );
+  return matches.some((m) => segCmds.has(path.basename(m[1])));
+}
+
+function segmentErroredInResult(result: string, segText: string): boolean {
+  const tokens = segText
+    .trim()
+    .split(/\s+/)
+    .map((tok) => tok.replace(/^['"]|['"]$/g, ""))
+    .filter((tok) => tok.length > 1 && !tok.startsWith("-"));
+  return tokens.some((tok) => fileErroredInResult(result, tok) || fileErroredInResult(result, path.basename(tok)));
+}
+
+function resultHasNonErrorLine(result: string): boolean {
+  return result
+    .split("\n")
+    .some((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return false;
+      return !/(?:No such file|cannot open|cannot stat|cannot access|command not found|not found|does not exist|no such path|permission denied|is a directory)/i.test(
+        trimmed,
+      );
+    });
+}
+
+function precedingAndChain(segments: ShellSegment[], index: number): ShellSegment[] {
+  const chain: ShellSegment[] = [];
+  for (let i = index; i > 0; i--) {
+    if (!segments[i].precededByAnd) break;
+    chain.unshift(segments[i - 1]);
+  }
+  return chain;
+}
+
 export function fileWasRead(
   calls: Session.ToolCallView[],
   fileName: string,
@@ -139,17 +181,28 @@ export function fileWasRead(
       const cmd = typeof t.input.command === "string" ? t.input.command : "";
       const segments = splitShellSegments(cmd);
       if (t.isError) {
-        // Compound Bash commands like `cat orders.ts; cat package.json 2>/dev/null` exit non-zero
-        // when an optional trailing file is missing even though orders.ts printed cleanly.
+        // Compound Bash commands like `cat orders.ts; cat package.json 2>/dev/null` or
+        // `ls -la && cat orders.ts && validate` exit non-zero when a later step fails
+        // even though orders.ts printed cleanly.
         if (typeof t.result !== "string" || t.result.trim().length === 0) return false;
-        if (/\bcommand not found\b/i.test(t.result)) return false;
         if (fileErroredInResult(t.result, fileName)) return false;
-        const match = segments.find((seg) => isContentReadSubcommand(seg.text, fileName, opts?.fixtureFilePaths));
-        if (!match) return false;
-        // If this read silences stderr (`2>/dev/null`) or was gated behind `&&`, require explicit
-        // content evidence so missing optional files or short-circuited chains aren't credited.
-        if (/2>\s*\/dev\/null/.test(match.text) || match.precededByAnd) {
+        const matchIdx = segments.findIndex((seg) =>
+          isContentReadSubcommand(seg.text, fileName, opts?.fixtureFilePaths),
+        );
+        if (matchIdx === -1) return false;
+        const match = segments[matchIdx];
+        const priorAnd = precedingAndChain(segments, matchIdx);
+        if (commandNotFoundForSegments(t.result, [...priorAnd, match])) return false;
+        // If this read silences stderr (`2>/dev/null`), require explicit content evidence.
+        if (/2>\s*\/dev\/null/.test(match.text)) {
           return resultShowsContentForFile(t.result, fileName);
+        }
+        if (match.precededByAnd) {
+          if (resultShowsContentForFile(t.result, fileName)) return true;
+          // If nothing follows this segment, an earlier `&&` step or this read itself failed.
+          if (matchIdx === segments.length - 1) return false;
+          if (priorAnd.some((seg) => segmentErroredInResult(t.result!, seg.text))) return false;
+          return resultHasNonErrorLine(t.result);
         }
         return true;
       }

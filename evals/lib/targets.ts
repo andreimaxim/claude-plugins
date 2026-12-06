@@ -133,6 +133,6 @@ export async function computeJudgeHash(
 ): Promise<string> {
   return hashPaths([target.judgePath], {
     rootDir: target.targetDir,
-    extra: [`judgeModel:${judgeModel}`, "judgePromptVersion:v2"],
+    extra: [`judgeModel:${judgeModel}`, "judgePromptVersion:v3"],
   });
 }

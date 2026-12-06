@@ -40,7 +40,7 @@ the skill in the description, and don't rely on instructions inside the body for
 when the skill applies so the agent can use it whenever the situation calls for it, e.g., in the
 middle of a feedback loop, without the user having to ask for it.
 
-## Writing the body
+## Skill body
 
 Load the `writing-prompts` skill before writing or revising the body and reference files.
 
@@ -49,16 +49,16 @@ active conversation that already has the main system prompt, define only the cap
 intended result, the constraints, and how to verify it, without restating general system-prompt
 rules.
 
-### Disclose context progressively
+### Progressive disclosure
 
 Keep in `SKILL.md` what the agent needs every time, so the agent loads detailed material only when
-a step calls for it. Put detailed documentation, examples, and templates in `reference/`,
+a step calls for it. Put detailed documentation, examples, and templates in `references/`,
 executable helpers in `scripts/`, and static files such as icons in `assets/`:
 
 ```text
 skill-name/
 ├── SKILL.md
-├── reference/
+├── references/
 │   ├── guide.md
 │   └── template.md
 ├── scripts/
@@ -68,20 +68,24 @@ skill-name/
 ```
 
 Say in `SKILL.md` when to read or run each file, and write each path relative to the skill's
-folder. The rest of the folders and files are optional. Keep a short example in `SKILL.md` when a
-separate file would add nothing.
+folder. Subdirectories such as `references/`, `scripts/`, and `assets/` are optional. Keep a short
+example inline in `SKILL.md` when moving it out would only add an extra file read without saving
+context.
 
-## Reviewing the skill
+## Skill review
 
 Check that the description separates in-scope requests from near misses, and that the body matches
 the intended result and constraints without conflicting or repeated rules.
 
 Validate the frontmatter, naming, required fields, and relative file links against the
 [Agent Skills specification](https://agentskills.io/specification) using an available parser or
-validator. Static checks verify structure only; they don't establish skill activation or
-downstream behavior, so report what you checked without claiming either is verified.
+validator, and verify on disk that every relative path referenced in the body exists (frontmatter
+linters skip body links).
 
-### Evaluating the skill
+Static checks verify structure only; they don't establish skill activation or downstream behavior,
+so report what you checked without claiming either is verified.
+
+### Activation and behavioral evaluation
 
 Offer an eval when a skill is new or its behavior changed, and get explicit approval before
 running it. Skills need two distinct checks depending on what changed:

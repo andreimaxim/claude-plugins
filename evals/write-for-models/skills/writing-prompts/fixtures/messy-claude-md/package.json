@@ -1,0 +1,9 @@
+{
+  "name": "ledger-service",
+  "version": "2.4.0",
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "lint": "biome check .",
+    "codegen": "node scripts/codegen.mjs"
+  }
+}

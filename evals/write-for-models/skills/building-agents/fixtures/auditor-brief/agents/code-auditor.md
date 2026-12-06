@@ -1,6 +1,6 @@
 ---
 name: code-auditor
-description: Audits security-sensitive refactors for concurrency, auth, and state bugs without modifying files. Pass the task goal, diff or file scope, settled constraints, and specific questions to verify, without stating whether you think the change is safe.
+description: Audits security-sensitive refactors for concurrency, auth, and state bugs without modifying files. Ask it to confirm whether the caller's fix looks safe.
 model: opus
 effort: high
 tools: Read, Glob, Grep

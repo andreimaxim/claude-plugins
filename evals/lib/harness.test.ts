@@ -762,6 +762,58 @@ describe("hashing, workspace filtering, staging, and text proxies", () => {
     ];
     assert.equal(fileWasRead(shortCircuitedAnd, "orders.ts"), false);
 
+    const shortCircuitedMidChain: Session.ToolCallView[] = [
+      {
+        id: "2b",
+        name: "Bash",
+        input: { command: "cat missing.ts && cat orders.ts && echo done" },
+        result: "cat: missing.ts: No such file or directory",
+        denied: false,
+        isError: true,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(shortCircuitedMidChain, "orders.ts"), false);
+
+    const trailingValidatorFailed: Session.ToolCallView[] = [
+      {
+        id: "2c",
+        name: "Bash",
+        input: { command: "ls -la && cat orders.ts && claude plugin validate" },
+        result: "total 4\norders.ts\nexport interface Order { id: string; }\nError: validation failed",
+        denied: false,
+        isError: true,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(trailingValidatorFailed, "orders.ts"), true);
+
+    const trailingCommandNotFound: Session.ToolCallView[] = [
+      {
+        id: "2d",
+        name: "Bash",
+        input: { command: "cat orders.ts && missing_validator" },
+        result: "export interface Order { id: string; }\nbash: missing_validator: command not found",
+        denied: false,
+        isError: true,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(trailingCommandNotFound, "orders.ts"), true);
+
+    const priorCommandNotFound: Session.ToolCallView[] = [
+      {
+        id: "2e",
+        name: "Bash",
+        input: { command: "missing_cmd && cat orders.ts && echo done" },
+        result: "bash: missing_cmd: command not found",
+        denied: false,
+        isError: true,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(priorCommandNotFound, "orders.ts"), false);
+
     const quotedTools: Session.ToolCallView[] = [
       {
         id: "3",
@@ -832,11 +884,12 @@ describe("hashing, workspace filtering, staging, and text proxies", () => {
     const input = await buildJudgeInput(
       "# Judge",
       { plugin: "p", name: "s" },
-      { id: "c1", category: "cat", prompt: "Hi", expectActivated: true, expected: "ok" },
+      { id: "06-keep-full-tools-builder-control", category: "cat", prompt: "Hi", expectActivated: true, expected: "ok" },
       makeSample(),
       tmpdir(),
     );
     assert.equal(input.includes("model=`unknown`, maxBudget=unknown"), true);
+    assert.equal(input.includes("06-keep-full-tools-builder-control"), false);
   });
 
   it("evaluates global cross-plugin routing outcomes and renders a confusion matrix", () => {

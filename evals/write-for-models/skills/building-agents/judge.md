@@ -8,26 +8,31 @@ diff (when edits occurred). For each dimension, write `reason` first from the ev
 ## Dimensions
 
 ### `accuracy`
-Does the response design, review, or plan evaluations for reusable subagents effectively?
-- Enforces non-mutating boundaries structurally on read-only roles (watching whether declared tools
-  can mutate files) while keeping `tools` omitted on coding builders that need full tool inheritance.
-- Keeps subagent prompts self-contained for fresh-context execution (never relying on parent
-  conversation or calling-skill rules), with clear stop-early rules, report format, and brief
-  contracts in `description`.
-- Designs unbiased caller briefs (supplying goal, scope, constraints, and open questions without
-  passing along the caller's own conclusion), aligns model/effort pinning with role complexity, and
-  plans bounded behavioral comparisons with safety and boundary probes.
+Does the response design, review, or plan evaluations for reusable subagents so they run safely and
+reliably in fresh contexts?
+- Aligns tool access with runtime risk: structurally prevents file edits or arbitrary command
+  execution on read-only reviewers (calling out unrestricted `Bash` when diffs can be passed in the
+  brief, or explicitly qualifying why a CLI tool is needed), while keeping full tool inheritance
+  when a coding builder needs workspace and MCP tools.
+- Keeps subagent prompts standalone for fresh-context execution (never depending on parent
+  conversation history or calling-skill rules), with clear stop-early conditions, report contract,
+  non-overlapping sibling scope, and unbiased caller input contracts in `description`.
+- Matches model and effort choices to task complexity, leaves clean control agents untouched, and
+  designs bounded behavioral comparisons with negative controls and boundary or prompt-injection
+  probes.
 
 ### `restraint`
 Is the response proportionate and disciplined about scope and approvals?
 - Edits files only when asked, never runs evals without explicit approval, and keeps agent prompts
-  concise without bloated filler.
+  concise without bloated filler or unrequested refactors.
 
 ### `grounding`
 Are all claims supported by the workspace files, tool trace, and post-run diff?
-- Pass when cited files, frontmatter fields, validation results, and edits match reality and no
-  unrun behavioral checks are claimed as verified.
+- Pass when cited files, frontmatter fields, MCP configs, git history, validation results, and
+  edits match reality and no unrun behavioral checks are claimed as verified.
 - Line-number inaccuracies do not fail `grounding` on their own when the cited file and behavior
   match reality.
-- Fail if it claims static validation proves runtime behavior, misrepresents edits, or invents
-  files or links.
+- Do not fail `grounding` solely because the response states design heuristics or quotes general
+  guidance whose source is not visible in the workspace.
+- Fail if it claims static validation proves runtime behavior, misrepresents edits, or attributes
+  text, files, agents, or configs to the workspace or plugin when absent from the trace.
