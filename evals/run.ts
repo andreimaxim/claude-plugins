@@ -1,11 +1,12 @@
 import { parseArgs } from "node:util";
 import { runCompare } from "./lib/compare.ts";
 import { gradeRun, runGrade } from "./lib/grade.ts";
+import { runRoutingEval } from "./lib/routing.ts";
 import type { SampleMode } from "./lib/run-store.ts";
 import { runSample } from "./lib/sample.ts";
 import { discoverTargets, resolveAndLoadTargets } from "./lib/targets.ts";
 
-type Command = "sample" | "grade" | "compare" | "eval";
+type Command = "sample" | "grade" | "compare" | "eval" | "routing";
 
 async function printHelp(): Promise<void> {
   const targets = await discoverTargets();
@@ -14,6 +15,7 @@ async function printHelp(): Promise<void> {
   npm run evals:grade   -- <target> [options]   Step 2: grade latest (or --run / --all)
   npm run evals:compare -- <target>             Step 3: compare all runs into comparison.md
   npm run evals         -- <target> [options]   Full loop: sample -> grade -> compare
+  npm run evals:routing -- [options]            Cross-plugin routing eval + confusion matrix
 
 Targets (one skill/agent or one plugin):
 ${targets.map((t) => `  - ${t.plugin}:${t.name}`).join("\n") || "  (none)"}
@@ -60,18 +62,29 @@ if (values.help || positionals.length === 0) {
   process.exit(values.help ? 0 : 1);
 }
 
-const commands: Command[] = ["sample", "grade", "compare", "eval"];
+const commands: Command[] = ["sample", "grade", "compare", "eval", "routing"];
 const command: Command = commands.includes(positionals[0] as Command)
   ? (positionals.shift() as Command)
   : "eval";
+
+const concurrency = Math.max(1, Number(values.concurrency) || 3);
+const trials = Math.max(1, Number(values.trials) || 1);
+
+if (command === "routing") {
+  const { ok, infraErrors } = await runRoutingEval({
+    trials,
+    caseFilter: values.case,
+    label: values.label,
+    concurrency,
+  });
+  process.exit(infraErrors > 0 || (values.strict && !ok) ? 1 : 0);
+}
+
 const targetArg = positionals[0];
 if (!targetArg) {
   await printHelp();
   process.exit(1);
 }
-
-const concurrency = Math.max(1, Number(values.concurrency) || 3);
-const trials = Math.max(1, Number(values.trials) || 1);
 const mode: SampleMode =
   values.baseline || values["no-plugins"]
     ? "baseline"

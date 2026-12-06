@@ -10,6 +10,7 @@ import path from "node:path";
 import { REPO_ROOT } from "./fs.ts";
 import { stagePlugins, type PluginLoadMode } from "./plugins.ts";
 import * as Session from "./session.ts";
+import { isolatedGitEnv } from "./workspace.ts";
 
 export interface SessionRunOptions {
   prompt: string;
@@ -22,6 +23,8 @@ export interface SessionRunOptions {
   allowedTools?: string[];
   skills?: Options["skills"];
   maxBudgetUsd?: number;
+  maxTurns?: number;
+  stopAfterSkill?: boolean;
   timeoutMs?: number;
   jsonSchema?: Record<string, unknown>;
   maxRetries?: number;
@@ -66,8 +69,10 @@ async function runSingleTurn(
     settingSources: [],
     permissionMode: options.permissionMode ?? "dontAsk",
     maxBudgetUsd: options.maxBudgetUsd ?? 1.0,
+    ...(options.maxTurns !== undefined ? { maxTurns: options.maxTurns } : {}),
     plugins,
     abortController,
+    env: isolatedGitEnv(),
     ...(options.systemPrompt !== undefined ? { systemPrompt: options.systemPrompt } : {}),
     ...(model ? { model } : {}),
     ...(options.tools !== undefined ? { tools: options.tools } : {}),
@@ -79,6 +84,7 @@ async function runSingleTurn(
   };
 
   let init: SDKSystemMessage | undefined;
+  let stoppedEarly = false;
   const turn: Session.Turn = { prompt: options.prompt, messages: [] };
 
   try {
@@ -87,6 +93,14 @@ async function runSingleTurn(
         init = msg;
       } else if (msg.type === "assistant") {
         turn.messages.push(msg);
+        if (
+          options.stopAfterSkill &&
+          msg.message.content.some((b) => b.type === "tool_use" && b.name === "Skill")
+        ) {
+          stoppedEarly = true;
+          abortController.abort();
+          break;
+        }
       } else if (msg.type === "user") {
         turn.messages.push(Session.compactUserMessage(msg));
       } else if (msg.type === "result") {
@@ -94,7 +108,9 @@ async function runSingleTurn(
       }
     }
   } catch (err) {
-    turn.error = err instanceof Error ? err.message : String(err);
+    if (!stoppedEarly) {
+      turn.error = err instanceof Error ? err.message : String(err);
+    }
   } finally {
     clearTimeout(timer);
   }

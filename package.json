@@ -7,6 +7,7 @@
     "evals:sample": "node ./evals/run.ts sample",
     "evals:grade": "node ./evals/run.ts grade",
     "evals:compare": "node ./evals/run.ts compare",
+    "evals:routing": "node ./evals/run.ts routing",
     "evals:write-for-people:naming-things": "node ./evals/run.ts eval write-for-people:naming-things",
     "validate": "claude plugin validate . --strict && claude plugin validate plugins/plan-and-build --strict && claude plugin validate plugins/write-for-models --strict && claude plugin validate plugins/write-for-people --strict",
     "test:evals": "node --test evals/lib/*.test.ts",

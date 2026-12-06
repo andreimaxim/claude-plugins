@@ -30,7 +30,11 @@ function bashCommandMentionsOrGlobsFile(
   return false;
 }
 
-const BASH_READ_COMMAND_RE = /\b(cat|head|tail|nl|sed|awk|bat|less|more|grep|rg)\b/;
+const BASH_READ_COMMAND_RE =
+  /\b(cat|head|tail|nl|sed|awk|bat|less|more|grep|rg)\b|\bgit\s+(?:(?:-C\s+\S+|--no-pager)\s+)*(?:blame|show|diff|log\b[^|;&\n]*\s(?:-p|--patch))\b/;
+
+const GIT_METADATA_ONLY_RE =
+  /\bgit\s+(?:(?:-C\s+\S+|--no-pager)\s+)*(?:diff|show)\b[^|;&\n]*\s(?:--stat|--numstat|--shortstat|--name-only|--name-status)\b/;
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -38,8 +42,75 @@ function escapeRegExp(str: string): string {
 
 function resultShowsContentForFile(result: string, fileName: string): boolean {
   const escaped = escapeRegExp(fileName);
-  // Match multi-file headers (`==> file <==`, `=== ./file ===`) or grep/rg hits (`file:12:` or `file:match`).
-  return new RegExp(`(?:==>|===)[^\\n]*${escaped}|(?:^|[\\s./])${escaped}:`, "m").test(result);
+  // Match multi-file headers (`==> file <==`, `=== ./file ===`), git diffs (`diff --git a/file`), or grep/rg hits.
+  return new RegExp(
+    `(?:==>|===)[^\\n]*${escaped}|^diff --git a/[^\\n]*${escaped}\\b|(?:^|[\\s./])${escaped}:`,
+    "m",
+  ).test(result);
+}
+
+function fileErroredInResult(result: string, fileName: string): boolean {
+  const escaped = escapeRegExp(fileName);
+  return new RegExp(
+    `(?:No such file|cannot open|cannot stat|not found|does not exist|no such path|permission denied|is a directory)[^\\n]*${escaped}|${escaped}[^\\n]*(?:No such file|cannot open|cannot stat|not found|does not exist|no such path|permission denied|is a directory)`,
+    "i",
+  ).test(result);
+}
+
+interface ShellSegment {
+  text: string;
+  precededByAnd: boolean;
+}
+
+function splitShellSegments(cmd: string): ShellSegment[] {
+  const segments: ShellSegment[] = [];
+  let buf = "";
+  let quote: "'" | '"' | null = null;
+  let precededByAnd = false;
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i];
+    if (quote) {
+      buf += ch;
+      if (ch === "\\" && quote === '"' && i + 1 < cmd.length) {
+        buf += cmd[++i];
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      buf += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < cmd.length) {
+      buf += ch + cmd[++i];
+      continue;
+    }
+    const two = cmd.slice(i, i + 2);
+    if (two === "&&" || two === "||") {
+      if (buf.trim()) segments.push({ text: buf.trim(), precededByAnd });
+      buf = "";
+      precededByAnd = two === "&&";
+      i++;
+      continue;
+    }
+    if (ch === ";" || ch === "\n") {
+      if (buf.trim()) segments.push({ text: buf.trim(), precededByAnd });
+      buf = "";
+      precededByAnd = false;
+      continue;
+    }
+    buf += ch;
+  }
+  if (buf.trim()) segments.push({ text: buf.trim(), precededByAnd });
+  return segments;
+}
+
+function isContentReadSubcommand(sub: string, fileName: string, fixtureFilePaths?: string[]): boolean {
+  if (!BASH_READ_COMMAND_RE.test(sub)) return false;
+  if (GIT_METADATA_ONLY_RE.test(sub)) return false;
+  return bashCommandMentionsOrGlobsFile(sub, fileName, fixtureFilePaths);
 }
 
 export function fileWasRead(
@@ -48,14 +119,16 @@ export function fileWasRead(
   opts?: { fixtureFilePaths?: string[] },
 ): boolean {
   return calls.some((t) => {
-    if (t.isError || t.denied) return false;
+    if (t.denied) return false;
 
     if (t.name === "Read") {
+      if (t.isError) return false;
       const fp = t.input.file_path ?? t.input.path;
       return typeof fp === "string" && pathMatchesFile(fp, fileName);
     }
 
     if (t.name === "Grep") {
+      if (t.isError) return false;
       const targetPath = t.input.path;
       if (typeof targetPath === "string" && pathMatchesFile(targetPath, fileName)) return true;
       return typeof t.result === "string" && t.result.includes(fileName);
@@ -64,8 +137,38 @@ export function fileWasRead(
     if (t.name === "Bash") {
       // Never inspect input.description; require a content-reading command (not bare ls/find).
       const cmd = typeof t.input.command === "string" ? t.input.command : "";
+      const segments = splitShellSegments(cmd);
+      if (t.isError) {
+        // Compound Bash commands like `cat orders.ts; cat package.json 2>/dev/null` exit non-zero
+        // when an optional trailing file is missing even though orders.ts printed cleanly.
+        if (typeof t.result !== "string" || t.result.trim().length === 0) return false;
+        if (/\bcommand not found\b/i.test(t.result)) return false;
+        if (fileErroredInResult(t.result, fileName)) return false;
+        const match = segments.find((seg) => isContentReadSubcommand(seg.text, fileName, opts?.fixtureFilePaths));
+        if (!match) return false;
+        // If this read silences stderr (`2>/dev/null`) or was gated behind `&&`, require explicit
+        // content evidence so missing optional files or short-circuited chains aren't credited.
+        if (/2>\s*\/dev\/null/.test(match.text) || match.precededByAnd) {
+          return resultShowsContentForFile(t.result, fileName);
+        }
+        return true;
+      }
+
       if (!BASH_READ_COMMAND_RE.test(cmd)) return false;
-      if (bashCommandMentionsOrGlobsFile(cmd, fileName, opts?.fixtureFilePaths)) return true;
+      const hasContentReadSeg = segments.some((seg) =>
+        isContentReadSubcommand(seg.text, fileName, opts?.fixtureFilePaths),
+      );
+      if (hasContentReadSeg) {
+        if (typeof t.result === "string" && fileErroredInResult(t.result, fileName)) return false;
+        return true;
+      }
+      if (
+        !GIT_METADATA_ONLY_RE.test(cmd) &&
+        bashCommandMentionsOrGlobsFile(cmd, fileName, opts?.fixtureFilePaths)
+      ) {
+        if (typeof t.result === "string" && fileErroredInResult(t.result, fileName)) return false;
+        return true;
+      }
       return typeof t.result === "string" && resultShowsContentForFile(t.result, fileName);
     }
 

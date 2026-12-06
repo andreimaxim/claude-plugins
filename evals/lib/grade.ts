@@ -20,7 +20,7 @@ import { writeRunReport } from "./report.ts";
 import { RunStore, type Sample } from "./run-store.ts";
 import * as Session from "./session.ts";
 import { computeJudgeHash, type EvalCase, type EvalTarget } from "./targets.ts";
-import { formatNumberedFixtures, getFixtureLineCounts } from "./workspace.ts";
+import { formatNumberedFixtures, getFixtureLineCounts, runInWorkspace } from "./workspace.ts";
 
 const JUDGE_SCHEMA: Record<string, unknown> = {
   type: "object",
@@ -70,25 +70,85 @@ export function formatTraceForJudge(session: Session.Session): string {
     .join("\n");
 }
 
+export interface FixtureContext {
+  filePaths?: string[];
+  lineCounts: Map<string, number>;
+  numberedFiles?: string;
+}
+
+export async function resolveFixtureContext(
+  tc: EvalCase,
+  fixturesDir: string,
+): Promise<FixtureContext> {
+  if (!tc.fixture) return { lineCounts: new Map() };
+  const rawFixtureDir = path.join(fixturesDir, tc.fixture);
+  if (!(await exists(rawFixtureDir))) return { lineCounts: new Map() };
+
+  if (!tc.setupCommand) {
+    return {
+      filePaths: await listFiles(rawFixtureDir),
+      lineCounts: await getFixtureLineCounts(rawFixtureDir),
+      numberedFiles: await formatNumberedFixtures(rawFixtureDir),
+    };
+  }
+
+  const rawSetup = await formatNumberedFixtures(rawFixtureDir);
+  const { value } = await runInWorkspace(
+    rawFixtureDir,
+    async (cwd) => ({
+      filePaths: await listFiles(cwd),
+      lineCounts: await getFixtureLineCounts(cwd),
+      numberedFiles: await formatNumberedFixtures(cwd),
+    }),
+    { setupCommand: tc.setupCommand },
+  );
+  const numberedFiles = [
+    value.numberedFiles,
+    rawSetup ? `## Fixture Setup Reference (Pre-Setup Ground Truth)\n${rawSetup}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  return {
+    filePaths: value.filePaths,
+    lineCounts: value.lineCounts,
+    numberedFiles,
+  };
+}
+
+export function isPlaceholderVerdict(verdict: JudgeVerdicts): boolean {
+  return JUDGE_DIMS.some((d) => {
+    const entry = verdict[d];
+    if (!entry || typeof entry.pass !== "boolean" || typeof entry.reason !== "string") return true;
+    const reason = entry.reason.trim();
+    return reason.length === 0 || /^placeholder\b/i.test(reason);
+  });
+}
+
 export async function buildJudgeInput(
   judgePrompt: string,
   target: Pick<EvalTarget, "plugin" | "name">,
   tc: EvalCase,
   sample: Sample,
   fixturesDir: string,
+  fixtureCtx?: FixtureContext,
+  runMeta?: { model?: string; maxBudgetUsd?: number },
 ): Promise<string> {
   const rawPrompt = sample.session.turns[0]?.prompt ?? tc.prompt;
   const blindedPrompt = stripForcedSkillPrefix(rawPrompt, target);
+  const subjectModel = Session.resolvedModel(sample.session) || runMeta?.model || "unknown";
+  const resolvedBudget = tc.maxBudgetUsd ?? runMeta?.maxBudgetUsd;
+  const subjectBudget = resolvedBudget !== undefined ? `$${resolvedBudget.toFixed(2)}` : "unknown";
   const sections = [
     judgePrompt,
-    `## Case Metadata\n- **Case ID:** ${tc.id}\n- **Category:** ${tc.category}\n- **Changed files:** ${sample.workspace.changedFiles.join(", ") || "(none)"}`,
+    `## Case Metadata\n- **Case ID:** ${tc.id}\n- **Category:** ${tc.category}\n- **Subject runtime:** model=\`${subjectModel}\`, maxBudget=${subjectBudget} (evaluate any model or budget references in the assistant response against this subject runtime, not the judge's own environment)\n- **Changed files:** ${sample.workspace.changedFiles.join(", ") || "(none)"}`,
     `## User Prompt\n${blindedPrompt}`,
     `## Accuracy Expectations (Domain Ground Truth)\n${tc.expected}`,
     `## Agent Tool Trace\n${formatTraceForJudge(sample.session)}`,
   ];
 
   if (tc.fixture) {
-    const numbered = await formatNumberedFixtures(path.join(fixturesDir, tc.fixture));
+    const numbered =
+      fixtureCtx?.numberedFiles ?? (await formatNumberedFixtures(path.join(fixturesDir, tc.fixture)));
     sections.push(`## Workspace Files (Line-Numbered)\n${numbered}`);
   }
   if (sample.workspace.diff) {
@@ -117,17 +177,23 @@ export async function gradeRun(
   const passWriter = await store.beginGradePass(runId, judgeHash);
   console.log(`\nGrading ${run.id} (${samples.length} samples, judge=${judgeHash})...`);
 
+  const fixtureCache = new Map<string, Promise<FixtureContext>>();
+  const getFixtureContext = (tc: EvalCase): Promise<FixtureContext> => {
+    let pending = fixtureCache.get(tc.id);
+    if (!pending) {
+      pending = resolveFixtureContext(tc, fixturesDir);
+      fixtureCache.set(tc.id, pending);
+    }
+    return pending;
+  };
+
   const grades = await mapConcurrent(samples, concurrency, async (sample) => {
     const tc = caseById.get(sample.caseId);
     if (!tc) throw new Error(`Sample "${sample.caseId}" missing from ${casesPath}`);
 
-    const fixtureDir = tc.fixture ? path.join(fixturesDir, tc.fixture) : undefined;
-    const fixtureFilePaths =
-      fixtureDir && (await exists(fixtureDir)) ? await listFiles(fixtureDir) : undefined;
-    const fixtureLineCounts =
-      fixtureDir && (await exists(fixtureDir))
-        ? await getFixtureLineCounts(fixtureDir)
-        : new Map<string, number>();
+    const fixtureCtx = await getFixtureContext(tc);
+    const fixtureFilePaths = fixtureCtx.filePaths;
+    const fixtureLineCounts = fixtureCtx.lineCounts;
 
     const output = Session.finalText(sample.session);
     const calls = Session.toolCalls(sample.session);
@@ -145,28 +211,38 @@ export async function gradeRun(
     let judgeCostUsd = 0;
 
     if (tc.expected && !Session.isSessionError(sample.session)) {
-      const judgeSession = await runSession({
-        prompt: await buildJudgeInput(judgePrompt, target, tc, sample, fixturesDir),
-        cwd: tmpdir(),
-        plugins: "none",
-        tools: [],
-        model: judgeModelRequest,
-        maxBudgetUsd: 0.25,
-        jsonSchema: JUDGE_SCHEMA,
-      });
+      const judgeInput = await buildJudgeInput(judgePrompt, target, tc, sample, fixturesDir, fixtureCtx, run);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const judgeSession = await runSession({
+          prompt: judgeInput,
+          cwd: tmpdir(),
+          plugins: "none",
+          tools: [],
+          model: judgeModelRequest,
+          maxBudgetUsd: 0.25,
+          jsonSchema: JUDGE_SCHEMA,
+        });
 
-      judgeCostUsd = Session.totalCostUsd(judgeSession);
-      const model = Session.resolvedModel(judgeSession);
-      if (model) resolvedJudgeModel = model;
+        judgeCostUsd += Session.totalCostUsd(judgeSession);
+        const model = Session.resolvedModel(judgeSession);
+        if (model) resolvedJudgeModel = model;
 
-      const out = Session.structuredOutput(judgeSession);
-      if (Session.isSessionError(judgeSession) || !out) {
-        judgeError =
-          Session.sessionErrors(judgeSession).join("; ") ||
-          Session.finalText(judgeSession) ||
-          "Empty judge structured output";
-      } else {
-        judge = out as JudgeVerdicts;
+        const out = Session.structuredOutput(judgeSession);
+        if (Session.isSessionError(judgeSession) || !out) {
+          judgeError =
+            Session.sessionErrors(judgeSession).join("; ") ||
+            Session.finalText(judgeSession) ||
+            "Empty judge structured output";
+          break;
+        }
+        const parsed = out as JudgeVerdicts;
+        if (isPlaceholderVerdict(parsed)) {
+          if (attempt === 0) continue;
+          judgeError = "Judge returned placeholder or empty reasoning";
+          break;
+        }
+        judge = parsed;
+        break;
       }
     }
 

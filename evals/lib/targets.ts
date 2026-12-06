@@ -7,6 +7,9 @@ export interface EvalCase {
   category: string;
   prompt: string;
   fixture?: string;
+  setupCommand?: string;
+  maxBudgetUsd?: number;
+  timeoutMs?: number;
   expectActivated: boolean;
   allowEdits?: boolean;
   allowedTools?: string[];
@@ -39,7 +42,7 @@ export async function discoverTargets(): Promise<Omit<EvalTarget, "cases">[]> {
   for (const pluginEntry of await readdir(EVALS_DIR, { withFileTypes: true })) {
     if (
       !pluginEntry.isDirectory() ||
-      ["lib", "node_modules"].includes(pluginEntry.name) ||
+      ["lib", "node_modules", "routing"].includes(pluginEntry.name) ||
       pluginEntry.name.startsWith(".")
     ) {
       continue;
@@ -130,6 +133,6 @@ export async function computeJudgeHash(
 ): Promise<string> {
   return hashPaths([target.judgePath], {
     rootDir: target.targetDir,
-    extra: [`judgeModel:${judgeModel}`],
+    extra: [`judgeModel:${judgeModel}`, "judgePromptVersion:v2"],
   });
 }

@@ -14,6 +14,8 @@ evals/<plugin>/skills|agents/<name>/
   results/        Gitignored run artifacts and comparison.md
 ```
 
+Cases in `cases.jsonl` can optionally set `setupCommand` (run inside the copied temp workspace with isolated git config before snapshotting and during grading, useful for git history or branch fixtures), `verifyCommand` (run after the subject finishes), and per-case `maxBudgetUsd` or `timeoutMs` overrides for multi-agent or long-running workflows.
+
 Each run writes its metadata (`run.json`), snapshotted inputs (`inputs/`), target snapshot (`target.md` and `target/`), full SDK sessions (`samples.jsonl`), versioned grade passes (`grades/` and `grades.jsonl`), per-case transcripts (`transcripts/`), and `summary.md`.
 
 ## Commands
@@ -25,7 +27,10 @@ npm run evals         -- write-for-people:naming-things --trials 2
 npm run evals:sample  -- write-for-people:naming-things --baseline --trials 2
 npm run evals:grade   -- write-for-people:naming-things --run <substring>
 npm run evals:compare -- write-for-people:naming-things
+npm run evals:routing -- --trials 2 --concurrency 6
 ```
+
+`npm run evals:routing` loads all plugins simultaneously against `evals/routing/cases.jsonl` (covering every skill, key boundary pairs, and `none` controls), stops right after the routing decision with no LLM judge calls, and writes a confusion matrix and per-skill recall/false-positive table under `evals/routing/results/`.
 
 Common flags:
 

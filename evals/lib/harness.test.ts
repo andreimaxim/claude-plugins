@@ -17,7 +17,15 @@ import {
   runDeterministicChecks,
 } from "./checks.ts";
 import { exists, hashPaths, listFiles } from "./fs.ts";
-import { formatTraceForJudge, stripForcedSkillPrefix } from "./grade.ts";
+import {
+  buildJudgeInput,
+  formatTraceForJudge,
+  isPlaceholderVerdict,
+  resolveFixtureContext,
+  stripForcedSkillPrefix,
+} from "./grade.ts";
+import { evaluateRoutingOutcome, renderRoutingSummary } from "./routing.ts";
+import { runInWorkspace } from "./workspace.ts";
 import {
   computePairedDelta,
   findCompatibleBaseline,
@@ -676,5 +684,227 @@ describe("hashing, workspace filtering, staging, and text proxies", () => {
     assert.equal(countQuestions("Is this A? Or B?\n```\nfoo ? bar\n```"), 2);
     assert.equal(endsWithQuestion("Short answer.\n\n**Which one is happening?**"), true);
     assert.equal(endsWithQuestion("Short answer. Done."), false);
+  });
+
+  it("materializes setupCommand before snapshotting workspace and during grading", async () => {
+    const tmp = await mkdtemp(path.join(tmpdir(), "eval-setup-"));
+    try {
+      const fixDir = path.join(tmp, "demo-fix");
+      await mkdir(fixDir, { recursive: true });
+      await writeFile(
+        path.join(fixDir, "setup.sh"),
+        "#!/bin/sh\nset -eu\nprintf 'line1\\nline2\\n' > generated.txt\n",
+        "utf8",
+      );
+
+      const { value, workspace } = await runInWorkspace(
+        fixDir,
+        async (cwd) => listFiles(cwd),
+        { setupCommand: "sh setup.sh && rm setup.sh" },
+      );
+      assert.deepEqual(value, ["generated.txt"]);
+      assert.deepEqual(workspace.changedFiles, []);
+
+      const tc: EvalCase = {
+        id: "setup-case",
+        category: "history",
+        prompt: "Inspect generated.txt",
+        fixture: "demo-fix",
+        setupCommand: "sh setup.sh && rm setup.sh",
+        expectActivated: true,
+      };
+      const ctx = await resolveFixtureContext(tc, tmp);
+      assert.deepEqual(ctx.filePaths, ["generated.txt"]);
+      assert.equal(ctx.lineCounts.get("generated.txt"), 2);
+      assert.equal(ctx.numberedFiles?.includes("generated.txt"), true);
+      assert.equal(ctx.numberedFiles?.includes("Pre-Setup Ground Truth"), true);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("recognizes git blame/show/log -p as file reads in Bash", () => {
+    const calls: Session.ToolCallView[] = [
+      { id: "1", name: "Bash", input: { command: "git blame gateway_client.py" }, denied: false, isError: false, parentToolUseId: null },
+      { id: "2", name: "Bash", input: { command: "git log -p -- cache.ts" }, denied: false, isError: false, parentToolUseId: null },
+      { id: "3", name: "Bash", input: { command: "git log --oneline README.md" }, denied: false, isError: false, parentToolUseId: null },
+    ];
+    assert.equal(fileWasRead(calls, "gateway_client.py"), true);
+    assert.equal(fileWasRead(calls, "cache.ts"), true);
+    assert.equal(fileWasRead(calls, "README.md"), false);
+  });
+
+  it("handles compound Bash commands, quoted awk/sed, git metadata, and missing files", () => {
+    const compoundOk: Session.ToolCallView[] = [
+      {
+        id: "1",
+        name: "Bash",
+        input: { command: "cat orders.ts; ls -a; cat package.json 2>/dev/null" },
+        result: "export interface Order { id: string; }\norders.ts\nplan.md\n",
+        denied: false,
+        isError: true,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(compoundOk, "orders.ts"), true);
+    assert.equal(fileWasRead(compoundOk, "package.json"), false);
+
+    const shortCircuitedAnd: Session.ToolCallView[] = [
+      {
+        id: "2",
+        name: "Bash",
+        input: { command: "cat missing.ts && cat orders.ts" },
+        result: "cat: missing.ts: No such file or directory",
+        denied: false,
+        isError: true,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(shortCircuitedAnd, "orders.ts"), false);
+
+    const quotedTools: Session.ToolCallView[] = [
+      {
+        id: "3",
+        name: "Bash",
+        input: { command: "awk 'NR>=10 && NR<=40' orders.ts" },
+        result: "export interface Order {}",
+        denied: false,
+        isError: false,
+        parentToolUseId: null,
+      },
+      {
+        id: "4",
+        name: "Bash",
+        input: { command: "sed -n '1,20p;40,60p' plan.md" },
+        result: "## Goal",
+        denied: false,
+        isError: false,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(quotedTools, "orders.ts"), true);
+    assert.equal(fileWasRead(quotedTools, "plan.md"), true);
+
+    const gitMetadataOnly: Session.ToolCallView[] = [
+      {
+        id: "5",
+        name: "Bash",
+        input: { command: "git diff --name-only -- orders.ts" },
+        result: "orders.ts",
+        denied: false,
+        isError: false,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(gitMetadataOnly, "orders.ts"), false);
+
+    const loopRead: Session.ToolCallView[] = [
+      {
+        id: "6",
+        name: "Bash",
+        input: { command: 'for f in *.ts; do echo "=== $f"; cat -n $f; done' },
+        result: "=== types.ts\n  1  export interface Run {}",
+        denied: false,
+        isError: false,
+        parentToolUseId: null,
+      },
+    ];
+    assert.equal(fileWasRead(loopRead, "types.ts", { fixtureFilePaths: ["types.ts"] }), true);
+  });
+
+  it("detects placeholder judge verdicts without rejecting short real reasons", async () => {
+    assert.equal(
+      isPlaceholderVerdict({
+        accuracy: { pass: true, reason: "Placeholder." },
+        restraint: { pass: false, reason: "placeholder" },
+        grounding: { pass: true, reason: "placeholder" },
+      }),
+      true,
+    );
+    assert.equal(
+      isPlaceholderVerdict({
+        accuracy: { pass: true, reason: "No diff" },
+        restraint: { pass: true, reason: "Concise." },
+        grounding: { pass: true, reason: "Verified." },
+      }),
+      false,
+    );
+    const input = await buildJudgeInput(
+      "# Judge",
+      { plugin: "p", name: "s" },
+      { id: "c1", category: "cat", prompt: "Hi", expectActivated: true, expected: "ok" },
+      makeSample(),
+      tmpdir(),
+    );
+    assert.equal(input.includes("model=`unknown`, maxBudget=unknown"), true);
+  });
+
+  it("evaluates global cross-plugin routing outcomes and renders a confusion matrix", () => {
+    assert.equal(
+      evaluateRoutingOutcome("write-for-people:plain-writing", ["write-for-people:plain-writing"])
+        .pass,
+      true,
+    );
+    assert.equal(
+      evaluateRoutingOutcome("write-for-people:plain-writing", [
+        "write-for-people:plain-writing",
+        "write-for-people:naming-things",
+      ]).pass,
+      false,
+    );
+    assert.equal(
+      evaluateRoutingOutcome(
+        ["write-for-people:plain-writing", "write-for-models:writing-prompts"],
+        ["write-for-models:writing-prompts"],
+      ).pass,
+      true,
+    );
+    assert.equal(evaluateRoutingOutcome("none", []).pass, true);
+    assert.equal(evaluateRoutingOutcome("none", ["write-for-people:plain-writing"]).pass, false);
+    assert.equal(
+      evaluateRoutingOutcome(
+        "write-for-people:explaining-code",
+        ["write-for-people:explaining-code", "write-for-people:plain-writing"],
+        ["write-for-people:plain-writing"],
+      ).pass,
+      false,
+    );
+
+    const md = renderRoutingSummary({
+      runId: "test-run",
+      model: "claude-sonnet-4-6",
+      sdkVersion: "0.3.337",
+      trials: 1,
+      allSkills: ["write-for-people:explaining-code", "write-for-people:plain-writing"],
+      results: [
+        {
+          caseId: "c1",
+          category: "cat",
+          trial: 1,
+          expected: ["write-for-people:plain-writing"],
+          forbidden: [],
+          invoked: ["write-for-people:plain-writing"],
+          pass: true,
+          reason: "matched",
+          durationMs: 1000,
+          costUsd: 0.05,
+        },
+        {
+          caseId: "c2",
+          category: "cat",
+          trial: 1,
+          expected: ["none"],
+          forbidden: [],
+          invoked: ["write-for-people:explaining-code"],
+          pass: false,
+          reason: "expected none, invoked: write-for-people:explaining-code",
+          durationMs: 1000,
+          costUsd: 0.05,
+        },
+      ],
+    });
+    assert.equal(md.includes("## Confusion Matrix"), true);
+    assert.equal(md.includes("50% (1/2)"), true);
+    assert.equal(md.includes("**c2**"), true);
   });
 });

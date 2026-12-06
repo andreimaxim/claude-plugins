@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -55,14 +56,39 @@ function buildWorkspaceDiff(before: Map<string, Buffer>, after: Map<string, Buff
   return { changedFiles, diff: chunks.join("\n\n") };
 }
 
+export function isolatedGitEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, val] of Object.entries(process.env)) {
+    if (val === undefined) continue;
+    if (key === "GIT_DIR" || key === "GIT_WORK_TREE" || key === "GIT_CONFIG_COUNT") continue;
+    env[key] = val;
+  }
+  env.GIT_PAGER = "cat";
+  env.PAGER = "cat";
+  env.GIT_CONFIG_GLOBAL = "/dev/null";
+  env.GIT_CONFIG_SYSTEM = "/dev/null";
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  env.GIT_TERMINAL_PROMPT = "0";
+  return env;
+}
+
 export async function runInWorkspace<T>(
   fixtureDir: string | undefined,
   fn: (cwd: string) => Promise<T>,
+  opts?: { setupCommand?: string },
 ): Promise<{ value: T; workspace: WorkspaceDiff }> {
   const dir = await mkdtemp(path.join(tmpdir(), "claude-plugin-eval-"));
   try {
     if (fixtureDir) {
       await cp(fixtureDir, dir, { recursive: true });
+    }
+    if (opts?.setupCommand) {
+      execSync(opts.setupCommand, {
+        cwd: dir,
+        stdio: "pipe",
+        timeout: 30_000,
+        env: isolatedGitEnv(),
+      });
     }
     const before = await snapshotFiles(dir);
     const value = await fn(dir);

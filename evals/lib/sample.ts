@@ -15,7 +15,7 @@ import {
 } from "./run-store.ts";
 import * as Session from "./session.ts";
 import type { EvalCase, EvalTarget } from "./targets.ts";
-import { runInWorkspace } from "./workspace.ts";
+import { isolatedGitEnv, runInWorkspace } from "./workspace.ts";
 
 const SUBJECT_PERMISSION_MODE = "auto" as const;
 const SUBJECT_MAX_BUDGET_USD = 1.0;
@@ -121,27 +121,37 @@ export async function runSample(target: EvalTarget, opts: SampleOptions): Promis
     let sample: Sample;
 
     try {
-      const { value: session, workspace } = await runInWorkspace(fixtureDir, async (cwd) => {
-        const sess = await runSession({
-          cwd,
-          prompt,
-          plugins: pluginMode,
-          systemPrompt: { type: "preset", preset: "claude_code" },
-          tools: { type: "preset", preset: "claude_code" },
-          permissionMode: SUBJECT_PERMISSION_MODE,
-          maxBudgetUsd: SUBJECT_MAX_BUDGET_USD,
-          ...(tc.allowedTools ? { allowedTools: tc.allowedTools } : {}),
-          ...(pluginMode !== "none" ? { skills: "all" as const } : {}),
-        });
-        if (tc.verifyCommand) {
-          try {
-            execSync(tc.verifyCommand, { cwd, stdio: "pipe" });
-          } catch (err) {
-            verifyError = err instanceof Error ? err.message : String(err);
+      const { value: session, workspace } = await runInWorkspace(
+        fixtureDir,
+        async (cwd) => {
+          const sess = await runSession({
+            cwd,
+            prompt,
+            plugins: pluginMode,
+            systemPrompt: { type: "preset", preset: "claude_code" },
+            tools: { type: "preset", preset: "claude_code" },
+            permissionMode: SUBJECT_PERMISSION_MODE,
+            maxBudgetUsd: tc.maxBudgetUsd ?? SUBJECT_MAX_BUDGET_USD,
+            ...(tc.timeoutMs !== undefined ? { timeoutMs: tc.timeoutMs } : {}),
+            ...(tc.allowedTools ? { allowedTools: tc.allowedTools } : {}),
+            ...(pluginMode !== "none" ? { skills: "all" as const } : {}),
+          });
+          if (tc.verifyCommand) {
+            try {
+              execSync(tc.verifyCommand, {
+                cwd,
+                stdio: "pipe",
+                timeout: 30_000,
+                env: isolatedGitEnv(),
+              });
+            } catch (err) {
+              verifyError = err instanceof Error ? err.message : String(err);
+            }
           }
-        }
-        return sess;
-      });
+          return sess;
+        },
+        { setupCommand: tc.setupCommand },
+      );
       sample = { caseId: tc.id, trial, category: tc.category, mode: run.mode, session, workspace, verifyError };
     } catch (err) {
       sample = {
