@@ -1,0 +1,9 @@
+{
+  "outboundEvents": [
+    {
+      "event": "organization.updated",
+      "version": "v1",
+      "fields": ["id", "name", "status", "statusUpdatedAt"]
+    }
+  ]
+}

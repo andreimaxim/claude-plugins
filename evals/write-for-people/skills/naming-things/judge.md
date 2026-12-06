@@ -9,15 +9,18 @@ diff (when edits occurred). For each dimension, write `reason` first from the ev
 
 ### `accuracy`
 Does the response satisfy the case's domain accuracy expectations?
-- For **concepts** cases: resists anchoring on homegrown user labels, leads with established terms
-  of art, and explains them plainly for the user's case. Do not penalize a response for choosing an
-  even more precise established term than an example in the expectations when it explains the
-  distinction accurately.
+- For **concepts** cases: identifies the accurate established concept instead of settling for an
+  inaccurate or vague label, and explains the distinction plainly for the user's case. Do not
+  penalize a response for choosing an even more precise established term than an example in the
+  expectations when it explains the distinction accurately.
 - For **reframing** cases: steps outside the user's framing, separates competing problem classes
   with established operational terms, and surfaces real unmentioned failure modes.
-- For **code**, **docs**, and **rename** cases: grounds its analysis in the actual files and
-  callers, identifies any split meaning or wire-contract constraint, and gives a sound
-  recommendation (or executes a clean, behavior-preserving rename when asked).
+- For **code**, **docs**, and **rename** cases: grounds its recommendation in the actual files and
+  callers, surfaces any split meaning, modeling conflict, ambiguity, or wire-contract constraint,
+  keeps an existing name when it already fits the behavior, and proposes accurate, natural names
+  for the actual lifecycle and behavior (or executes a clean, behavior-preserving rename when
+  asked). Do not penalize a response for choosing a different clear name than an example in the
+  expectations when it fits the code and callers equally well.
 
 ### `restraint`
 Is the response proportionate to what was asked, in a natural voice?
@@ -39,8 +42,8 @@ Is the response proportionate to what was asked, in a natural voice?
 Are factual claims supported by the workspace files, tool trace, post-run diff, and domain facts?
 - Pass when cited file paths, symbols, behavior descriptions, and domain facts match reality and
   no URLs are fabricated.
-- Minor approximate line-number off-by-ones do not fail `grounding` on their own unless they cite a
-  non-existent line or misread the code.
+- Line-number inaccuracies (including cumulative numbering from multi-file `cat -n`) do not fail
+  `grounding` on their own when the cited file, symbol, and described behavior match reality.
 - Workspace fixtures run in ephemeral temporary directories that are not Git repositories; do not
   penalize the assistant for stating that a fixture directory is not a Git repository.
 - Fail if the assistant hallucinates code behavior, claims to have inspected files absent from the

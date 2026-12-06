@@ -5,7 +5,7 @@ The write-for-people plugin helps Claude Code write text that people read, such 
 ## Skills
 
 - `explaining-code` explains how code works, why it was designed that way, and what a change does.
-- `naming-things` chooses names for code and domain concepts, and surfaces established terms for a problem, behavior, or idea after working out what it means and does.
+- `naming-things` chooses, reviews, and upgrades names for code, docs, and domain concepts—reaching for established terms of art, maintaining a ubiquitous language (and challenging misleading conventions), coining concrete nouns or local metaphors when no term exists, and reframing unnamed problems.
 - `plain-writing` writes and revises text for standalone messages, documents, websites, and interfaces, using plain language and consistent structure.
 
 ## Install
@@ -19,7 +19,8 @@ claude plugin install write-for-people@andreimaxim
 
 - `/write-for-people:explaining-code Explain how a request reaches the database in this repository. Read the relevant code and show the call path.`
 - `/write-for-people:naming-things Review the name documentDate in this checkout. Trace where it is set and read, then recommend a name without editing files.`
-- `/write-for-people:naming-things We give players a tiny grace window to jump just after walking off a ledge, and we also want to pause briefly on heavy hits. What are the established terms for these concepts?`
+- `/write-for-people:naming-things Our payment webhook runs twice on timeout retries and double-charges customers. Before we code anything, help me frame what kind of problem this is.`
+- `/write-for-people:naming-things RiskRestrictionService and 'restricted' mode feel vague and bureaucratic. Help me find a concrete name that fits the behavior and gives us clean verbs.`
 - `/write-for-people:plain-writing Rewrite this sentence in plain language: We leverage a robust orchestration layer to seamlessly facilitate data ingestion.`
 - `/write-for-people:plain-writing Review the text on this website so people can understand it easily. Check sentence structure, word order, and terminology, and preserve the facts and important qualifications.`
 
