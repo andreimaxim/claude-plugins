@@ -5,7 +5,7 @@ The write-for-people plugin helps Claude Code write text that people read, such 
 ## Skills
 
 - `explaining-code` explains how code works, why it was designed that way, and what a change does.
-- `naming-things` chooses, reviews, and upgrades names for code, docs, and domain concepts—reaching for established terms of art, maintaining a ubiquitous language (and challenging misleading conventions), coining concrete nouns or local metaphors when no term exists, and reframing unnamed problems.
+- `naming-things` chooses, reviews, and upgrades names for code, docs, and domain concepts, reaching for established terms of art, maintaining a ubiquitous language (and challenging misleading conventions), coining concrete nouns or local metaphors when no term exists, and reframing unnamed problems.
 - `plain-writing` writes and revises text for standalone messages, documents, websites, and interfaces, using plain language and consistent structure.
 
 ## Install
@@ -40,7 +40,7 @@ A requested rename can edit files and run the repository's checks. Explanations 
 
 `plain-writing` adapts Shreya Shankar's [Five Principles for Generating Readable AI Text in Bulk](https://fsdatalab.github.io/blog/agent-text-at-scale/), published October 29, 2026, from the [article source](https://github.com/fsdatalab/fsdatalab.github.io/blob/0c01cb07a244e7df461a7da51615fc3131bd1b79/_posts/2026-10-29-agent-text-at-scale.md). It combines the article's principles with the 25 rules and inline examples from the upstream [plain-writing skill](https://github.com/docwriter-org/plain-writing-skill/blob/f0d3630983ac7a82aa580f1c1509d72df739ee12/skills/plain-writing/SKILL.md). Related guidance is grouped by topic, with instructions before explanations and concise `Before` and `After` examples.
 
-The sentence and list-length rules distinguish prose from short labels and required data. The introduction requires edits to preserve facts and qualifications, and it excludes code, identifiers, and exact quotations from style changes.
+The sentence and list-length rules distinguish prose from short labels and required data. The opening Accuracy and output rules require edits to preserve facts and qualifications, exclude code, identifiers, and exact quotations from style changes, and return paste-ready output without unsolicited edit lists.
 
 ## License
 
