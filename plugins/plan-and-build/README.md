@@ -1,17 +1,16 @@
 # plan-and-build
 
-The plan-and-build plugin helps Claude Code turn a raw idea into working, reviewed code. It adds four skills and four subagents.
+The plan-and-build plugin helps Claude Code turn a raw idea into working, reviewed code. It adds three skills and four subagents.
 
 ## How it works
 
-You start with a feature request, a ticket, or a bug report. Claude reads the code, asks about choices that affect behavior or scope, and checks uncertain assumptions before proposing a plan covering `Goal`, `Behavior`, `Approach`, and optional `Constraints & Risks`. After approval, it implements the plan in bounded scopes via `builder`, reviews each scope for design friction, and runs a fresh-context review before reporting the work as ready. It runs end-to-end checks via `proving-changes` (and benchmarks via `profiler`) when you ask or when unit and integration checks are not enough, and `organizing-commits` prepares the branch into reviewable commits when you are ready.
+You start with a feature request, a ticket, or a bug report. Claude reads the code, asks about choices that affect behavior or scope, and checks uncertain assumptions before proposing a plan covering `Goal`, `Behavior`, `Approach`, and optional `Constraints & Risks`. After approval, it implements the plan in bounded scopes via `builder`, reviews each scope for design friction, and runs a fresh-context review before reporting the work as ready. It runs end-to-end checks via `proving-changes` (and benchmarks via `profiler`) when you ask or when unit and integration checks are not enough.
 
 ## Skills
 
 - `shaping` turns a code change or feature request into a concise, verified technical plan before editing code.
 - `implementing` builds an agreed plan in bounded scopes via `builder`, fixes design friction as it goes, and verifies the integrated result.
 - `proving-changes` shows with disposable before-and-after evidence that a change works end to end and preserves the behavior the checks cover.
-- `organizing-commits` reorganizes a branch into logical, reviewable commits that each pass the checks.
 
 ## Subagents
 
@@ -34,13 +33,12 @@ Use the prompts in a development checkout, and supply the plan or change each pr
 - `/plan-and-build:shaping Our CSV export times out for large accounts. Shape a solution that keeps the current download format and doesn't add a new service.`
 - `/plan-and-build:implementing Implement the plan below. Keep the public API unchanged and verify each story with the repository's checks.`
 - `/plan-and-build:proving-changes Prove that the current export fix handles an empty account and a large account. Compare the base revision with the changed code using local test data.`
-- `/plan-and-build:organizing-commits Reorganize the current branch into reviewable commits without changing its final contents. Keep a backup and don't push.`
 
 ## Tools and permissions
 
 The plugin contains Markdown instructions and reference files. It includes no hooks, executable scripts, MCP servers, package dependencies, or background services.
 
-When you use its skills, Claude can read project files and Git history, edit code, run exploratory spikes in detached temporary git worktrees under `/tmp/claude-spike/`, and run the project's builds and tests through the tools available in your session. The proving skill can start local services and collect screenshots, recordings, logs, and timings, and the profiler can build and run before and after benchmarks and profilers in temporary worktrees. The commit-organizing skill rewrites local Git history after saving a backup and leaves pushing to you.
+When you use its skills, Claude can read project files and Git history, edit code, run exploratory spikes in detached temporary git worktrees under `/tmp/claude-spike/`, and run the project's builds and tests through the tools available in your session. The proving skill can start local services and collect screenshots, recordings, logs, and timings, and the profiler can build and run before and after benchmarks and profilers in temporary worktrees.
 
 The researcher can clone the repositories relevant to your question, fetch their history, and read related issues, pull requests, and web documentation. It uses Git, optionally the GitHub CLI, and Claude's web tools. Private repository access uses your existing Git authentication. Remote requests go to the repository host, GitHub, or the sources relevant to the research. Research clones remain under `/tmp/claude-researcher/`, or `%TEMP%\claude-researcher\` on Windows, until you remove them.
 

@@ -28,11 +28,11 @@ holds `name` and `description`, and follow it with the Markdown body:
 - **Optional fields.** Include other fields from the shared specification when they serve a
   concrete purpose.
 
-For example, `organizing-commits` uses this frontmatter:
+For example, `proving-changes` uses this frontmatter:
 
 ```yaml
-name: organizing-commits
-description: Reorganizes a branch's committed and uncommitted changes into logical, reviewable commits that each leave the code working, without changing the final code. Use when asked to restack, clean up, split, squash, or reorganize a branch's commits before review.
+name: proving-changes
+description: Proves that a change works end to end and preserves the behavior the checks cover by running the same scenario before and after the change. Use when asked to prove a change works, show before and after evidence or a demo recording, or verify a change when unit and integration checks aren't enough.
 ```
 
 The agent sees only the name and description before the body loads, so put the conditions for using
