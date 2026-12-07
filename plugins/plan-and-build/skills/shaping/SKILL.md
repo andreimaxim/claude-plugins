@@ -91,9 +91,10 @@ Once every consequential open question and any spike are settled, follow these s
    - If `reviewer` returns `Blocked` due to a missing brief input, fix the brief and retry once. If
      `reviewer` still cannot run or remains `Blocked`, stop before Step 3 and state
      `Blocked/unreviewed` with what prevented the review rather than substituting self-review.
-3. **Present the final plan.** Output only the final plan starting with `## Goal`, followed by a
-   single-line question asking for approval, and wait for approval before writing code. Keep the
-   plan in the conversation unless the user asks for another destination.
+3. **Present the final plan.** Begin line 1 of your reply directly with `## Goal` (no intro line
+   or review status before it), output only the final plan followed by a single-line question asking
+   for approval, and wait for approval before writing code. Keep the plan in the conversation unless
+   the user asks for another destination.
 
 Whenever a user reply revises a plan you already presented, repeat steps 1 to 3 and present one
 complete updated plan starting with `## Goal`, rather than a partial delta or a recap after the
